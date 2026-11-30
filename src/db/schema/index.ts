@@ -3,7 +3,6 @@ export * from "./users.js";
 export * from "./product-categories.js";
 export * from "./product-types.js";
 export * from "./products.js";
-export * from "./product-prices.js";
 export * from "./product-documents.js";
 export * from "./product-media.js";
 export * from "./user-notifications.js";
