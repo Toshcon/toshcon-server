@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 export const envSchema = z.object({
+  AWS_ACCESS_KEY: z.string().trim().min(1),
+  AWS_SECRET_ACCESS_KEY: z.string().trim().min(1),
+  AWS_BUCKET: z.string().trim().min(1),
+  AWS_REGION: z.string().trim().min(1),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   ADMIN_ORIGIN: z
     .string()

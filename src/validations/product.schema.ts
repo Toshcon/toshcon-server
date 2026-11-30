@@ -1,0 +1,41 @@
+import { z } from "zod";
+import { storageKeySchema } from "./upload.schema.js";
+
+export const productIdSchema = z.uuid();
+const imageKey = storageKeySchema.refine((key) => key.startsWith("products/images/"), "Choose an uploaded image");
+const documentKey = storageKeySchema.refine((key) => key.startsWith("products/documents/"), "Choose an uploaded document");
+const priceSchema = z.string().regex(/^\d{1,8}(\.\d{1,2})?$/, "Enter a valid amount with up to two decimal places");
+
+export const productDetailsSchema = z.object({
+  name: z.string().trim().min(1).max(250),
+  slug: z.string().trim().min(1).max(250).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+  sku: z.string().trim().max(250).nullable().transform((value) => value || null),
+  description: z.string().max(50000).nullable(),
+  stockQuantity: z.number().int().min(0).max(2147483647),
+  productCategoryId: z.uuid(),
+  productTypeId: z.uuid(),
+  bannerImage: imageKey.nullable(),
+  isActive: z.boolean(),
+  productGroup: z.string().trim().max(250).nullable(),
+  productCode: z.string().trim().max(250).nullable(),
+  hsnCode: z.string().trim().max(100).nullable(),
+  gstRate: priceSchema.nullable(),
+  unitPrice: priceSchema,
+  dealerPrice: priceSchema.nullable(),
+});
+
+export const productCreateSchema = productDetailsSchema.extend({
+  zId: z.string().trim().min(1, "Zoho ID is required").max(250),
+});
+
+const fileSchema = z.object({
+  key: storageKeySchema,
+  name: z.string().trim().min(1).max(500),
+  displayName: z.string().trim().min(1).max(500),
+  mimeType: z.string().max(150),
+});
+export const productImagesSchema = z.array(fileSchema.extend({ key: imageKey })).max(100);
+export const productDocumentsSchema = z.array(fileSchema.extend({ key: documentKey })).max(100);
+export type ProductDetailsInput = z.infer<typeof productDetailsSchema>;
+export type ProductCreateInput = z.infer<typeof productCreateSchema>;
+export type ProductFilesInput = z.infer<typeof productImagesSchema>;
