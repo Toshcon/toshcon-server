@@ -1,5 +1,6 @@
 import {
   boolean,
+  decimal,
   foreignKey,
   index,
   integer,
@@ -16,10 +17,26 @@ export const products = pgTable(
   "products",
   {
     id: uuid("id").defaultRandom().primaryKey(),
+    zId: text("z_id").unique().notNull(),
     productCategoryId: uuid("product_category_id")
       .notNull()
       .references(() => productCategories.id, { onDelete: "restrict" }),
     productTypeId: uuid("product_type_id").notNull(),
+    productGroup: text("product_group"),
+    productCode: text("product_code"),
+    hsnCode: text("hsn_code"),
+    gstRate: decimal("gst_rate", {
+      precision: 10,
+      scale: 2,
+    }),
+    unitPrice: decimal("unit_price", {
+      precision: 10,
+      scale: 2,
+    }).notNull(),
+    dealerPrice: decimal("dealer_price", {
+      precision: 10,
+      scale: 2,
+    }),
     name: text("name").notNull(),
     slug: text("slug").notNull(),
     sku: text("sku").unique(),
@@ -36,7 +53,6 @@ export const products = pgTable(
       foreignColumns: [productTypes.id, productTypes.productCategoryId],
     }).onDelete("restrict"),
     uniqueIndex("products_slug_idx").on(table.slug),
-    index("products_category_idx").on(table.productCategoryId),
     index("products_type_category_idx").on(
       table.productTypeId,
       table.productCategoryId,
