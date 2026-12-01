@@ -11,15 +11,42 @@ Workflows live in this repository's `.github/workflows/` directory:
   or Rules > Rulesets, require pull requests and the **Dev branch only** status
   check for `main`. The workflow reports a failure; the required status check
   is what blocks a merge. See [GitHub branch protection documentation](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
-- `dev-merge-build-ssh.yml` runs after a PR is merged into `dev`. It checks out
-  that merge commit, installs dependencies with `npm ci`, and runs
-  `npm run build` on Node.js 24. Only after a successful build, a separate job
-  connects to `ubuntu@15.206.179.171`, enters `/home/ubuntu/toshcon-server`,
+- `dev-merge-build-ssh.yml` checks PRs targeting `dev` before merging. **Dev PR
+  build** installs dependencies with `npm ci` and runs `npm run build` on
+  Node.js 24 against GitHub's PR merge commit. **Dev SSH readiness** then
+  verifies the PEM key, host entry, SSH connection, Node/npm/Git/PM2 tools,
+  project folder, clean checkout, PM2 process, and Git access to `origin/dev`.
+  Readiness checks do not pull code, install dependencies, build on the
+  server, or restart PM2.
+- After merging into `dev`, the workflow repeats the build and readiness
+  checks before **Deploy to dev server** connects to `ubuntu@15.206.179.171`,
+  enters `/home/ubuntu/toshcon-server`,
   switches to `dev`, pulls with `git pull --ff-only origin dev`, installs
   dependencies with `npm ci --include=dev`, runs `npm run build`, and restarts
   the PM2 process with `--update-env`. Closing a PR without merging skips the
   jobs. Remote deployments run one at a time; a failed command stops the
-  deployment before the next command runs.
+  deployment before the next command runs. Each SSH setup and remote command
+  has a named log group, completion message, and failure annotation with its
+  step name, line, and exit code. Private keys and application environment
+  values are not printed. npm caching is disabled to avoid cache-write warnings.
+
+### Required merge checks
+
+In GitHub Settings > Rules > Rulesets (or Branches > Branch protection),
+protect `dev` with **Require a pull request before merging** and **Require
+status checks to pass before merging**. Select both checks:
+
+- **Dev PR build**
+- **Dev SSH readiness**
+
+Enable **Require branches to be up to date before merging** and disable
+bypasses if everyone must meet these checks. Run the workflow on a PR once
+if the check names are not yet available in GitHub's selector. The workflow
+files alone do not configure or enforce branch protection. Merging remains
+a manual action, or uses GitHub auto-merge if separately enabled.
+
+Do not require **Deploy to dev server** before merging: deployment intentionally
+runs after the merge. A subsequent deployment failure does not undo the merge.
 
 Before merging into `dev`, add these repository secrets under Settings >
 Secrets and variables > Actions:
