@@ -71,12 +71,11 @@ jobs:
               else
                 echo 'PM2 is not available on the SSH user PATH.'
               fi
-              echo 'PM2 processes visible to sudo/root (the restart target):'
+              echo 'PM2 processes visible to sudo/root (diagnostic only):'
               if ! sudo -n pm2 list; then
                 echo 'Could not list root PM2 processes. Check sudo permissions and the root PM2 installation.'
               fi
-              echo 'If only the Ubuntu list has the app, use pm2 restart without sudo.'
-              echo 'If both lists are empty, PM2 has no registered app in these contexts; restart cannot start a new app.'
+              echo 'Restart target: my-server in the Ubuntu PM2 instance, without sudo.'
             }
 
             run_step 'Enter /home/ubuntu/toshcon-server' cd /home/ubuntu/toshcon-server
@@ -87,7 +86,7 @@ jobs:
             run_step 'Pull dev code' git pull origin dev
             run_step 'Install dependencies with sudo npm i' sudo -n npm i
             run_step 'Build server with sudo npm run build' sudo -n npm run build
-            run_step 'Restart root PM2 processes with sudo pm2 restart all' sudo -n pm2 restart all --update-env
+            run_step 'Restart Ubuntu PM2 process my-server' pm2 restart my-server --update-env
             echo 'Deployment completed successfully.'
             DEPLOY
 
