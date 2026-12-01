@@ -47,7 +47,7 @@ jobs:
             git pull origin dev
             sudo npm i
             sudo npm run build
-            sudo pm2 restart my-server
+            sudo pm2 restart all --update-env
 
 # jobs:
 #   Deploy:
