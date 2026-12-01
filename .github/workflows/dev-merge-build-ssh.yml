@@ -1,0 +1,90 @@
+name: Build and deploy after dev merge
+
+on:
+  pull_request:
+    branches: [dev]
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build merged dev code
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out merged commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build server
+        run: npm run build
+
+  ssh:
+    name: Deploy to dev server
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: deploy-server-dev
+      cancel-in-progress: false
+    steps:
+      - name: Pull dev, build, and restart PM2 over SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.DEV_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEV_SSH_KNOWN_HOSTS }}
+          PM2_APP: ${{ vars.DEV_PM2_APP || 'toshcon-server' }}
+        run: |
+          if [[ -z "$SSH_PRIVATE_KEY" || -z "$SSH_KNOWN_HOSTS" ]]; then
+            echo "::error::Set DEV_SSH_PRIVATE_KEY and DEV_SSH_KNOWN_HOSTS in repository secrets."
+            exit 1
+          fi
+
+          umask 077
+          ssh_dir="$(mktemp -d "$RUNNER_TEMP/toshcon-ssh.XXXXXX")"
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > "$ssh_dir/private.pem"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh-keygen -y -P '' -f "$ssh_dir/private.pem" > /dev/null
+          printf -v pm2_app_quoted '%q' "$PM2_APP"
+
+          ssh \
+            -i "$ssh_dir/private.pem" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=2 \
+            ubuntu@15.206.179.171 \
+            "bash -se -- $pm2_app_quoted" <<'REMOTE'
+          set -eo pipefail
+
+          # SSH sessions do not load interactive shell configuration.
+          if [[ -s "$HOME/.nvm/nvm.sh" ]]; then
+            . "$HOME/.nvm/nvm.sh"
+          fi
+
+          cd "$HOME/toshcon-server"
+          pm2 describe "$1" > /dev/null
+          git switch dev
+          git pull --ff-only origin dev
+          npm ci --include=dev
+          npm run build
+          pm2 restart "$1" --update-env
+          REMOTE
