@@ -1,37 +1,16 @@
-# ##############################################################
 name: Deploy
-
 on:
   pull_request:
     branches: [dev]
-    types: [opened, synchronize, reopened, edited, ready_for_review, closed]
+    types: [closed]
 
 jobs:
   build-and-push:
+    if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     steps:
       - name: Check Out Repo
         uses: actions/checkout@v2
-
-      # - name: Prepare Dockerfile
-      #   run: cp ./docker/Dockerfile.user ./Dockerfile
-
-      # - name: Log in to Docker Hub
-      #   uses: docker/login-action@v1
-      #   with:
-      #     username: ${{ secrets.DOCKER_USERNAME }}
-      #     password: ${{ secrets.DOCKER_PASSWORD }}
-
-      # - name: Build and Push Docker image
-      #   uses: docker/build-push-action@v2
-      #   with:
-      #     context: .
-      #     file: ./Dockerfile
-      #     push: true
-      #     tags: 100xdevs/web-app:latest
-
-      # - name: Verify Pushed Image
-      #   run: docker pull 100xdevs/web-app:latest
 
       - name: Deploy to EC2
         uses: appleboy/ssh-action@master
@@ -41,78 +20,13 @@ jobs:
           key: ${{ secrets.DEV_SSH_PRIVATE_KEY }}
           script: |
             bash -se <<'DEPLOY'
-            set -Ee -o pipefail
-            current_step="Initialize deployment"
-
-            fail() {
-              local exit_code="$1" line="$2"
-              printf '::endgroup::\n::error title=Deployment failed::%s failed at remote line %s (exit %s). See the command output above.\n' "$current_step" "$line" "$exit_code"
-              exit "$exit_code"
-            }
-            trap 'fail "$?" "$LINENO"' ERR
-
-            run_step() {
-              current_step="$1"
-              shift
-              printf '::group::%s\n' "$current_step"
-              "$@"
-              printf 'Completed: %s\n::endgroup::\n' "$current_step"
-            }
-
-            show_pm2_contexts() {
-              printf 'SSH user: %s\n' "$(whoami)"
-              printf 'SSH home: %s\n' "$HOME"
-              printf 'Ubuntu PM2 home: %s\n' "${PM2_HOME:-$HOME/.pm2}"
-              echo 'PM2 processes visible to the SSH user:'
-              if command -v pm2; then
-                if ! pm2 list; then
-                  echo 'Could not list PM2 processes for the SSH user.'
-                fi
-              else
-                echo 'PM2 is not available on the SSH user PATH.'
-              fi
-              echo 'PM2 processes visible to sudo/root (diagnostic only):'
-              if ! sudo -n pm2 list; then
-                echo 'Could not list root PM2 processes. Check sudo permissions and the root PM2 installation.'
-              fi
-              echo 'Restart target: my-server in the Ubuntu PM2 instance, without sudo.'
-            }
-
-            run_step 'Enter /home/ubuntu/toshcon-server' cd /home/ubuntu/toshcon-server
-            run_step 'Inspect Ubuntu and root PM2 process lists' show_pm2_contexts
-            run_step 'Switch to dev' git checkout dev
-            run_step 'Fetch remote branches' git fetch --all
-            run_step 'Reset checkout to origin/dev' git reset --hard origin/dev
-            run_step 'Pull dev code' git pull origin dev
-            run_step 'Install dependencies with sudo npm i' sudo -n npm i
-            run_step 'Build server with sudo npm run build' sudo -n npm run build
-            run_step 'Restart Ubuntu PM2 process my-server' pm2 restart my-server --update-env
-            echo 'Deployment completed successfully.'
+            set -e -o pipefail
+            cd /home/ubuntu/toshcon-server
+            git checkout dev
+            git fetch --all
+            git reset --hard origin/dev
+            git pull origin dev
+            sudo -n npm i
+            sudo -n npm run build
+            pm2 restart my-server --update-env
             DEPLOY
-
-# jobs:
-#   Deploy:
-#     name: Deploy to EC2
-#     runs-on: ubuntu-latest
-
-#     steps:
-#       - uses: actions/checkout@v2
-#       - name: Build & Deploy
-#         env:
-#           PRIVATE_KEY: ${{ secrets.DEV_SSH_PRIVATE_KEY }}
-#           HOSTNAME: ${{secrets.DEV_SSH_HOST}}
-
-#         run: |
-#           echo "$PRIVATE_KEY" > private_key && chmod 600 private_key
-#           ssh -o StrictHostKeyChecking=no -i private_key ubuntu@${HOSTNAME} '
-
-#               # Now we have got the access of EC2 and we will start the deploy .
-#               cd /home/ubuntu/toshcon-server  &&
-#               git checkout dev &&
-#               git fetch --all &&
-#               git reset --hard origin/dev &&
-#               git pull origin dev &&
-#               sudo npm i &&
-#               sudo npm run build &&
-#               sudo pm2 restart my-server
-#               '
