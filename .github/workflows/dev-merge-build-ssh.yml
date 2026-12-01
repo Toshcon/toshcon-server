@@ -40,14 +40,56 @@ jobs:
           username: ubuntu
           key: ${{ secrets.DEV_SSH_PRIVATE_KEY }}
           script: |
-            cd /home/ubuntu/toshcon-server
-            git checkout dev
-            git fetch --all
-            git reset --hard origin/dev
-            git pull origin dev
-            sudo npm i
-            sudo npm run build
-            sudo pm2 restart all --update-env
+            bash -se <<'DEPLOY'
+            set -Ee -o pipefail
+            current_step="Initialize deployment"
+
+            fail() {
+              local exit_code="$1" line="$2"
+              printf '::endgroup::\n::error title=Deployment failed::%s failed at remote line %s (exit %s). See the command output above.\n' "$current_step" "$line" "$exit_code"
+              exit "$exit_code"
+            }
+            trap 'fail "$?" "$LINENO"' ERR
+
+            run_step() {
+              current_step="$1"
+              shift
+              printf '::group::%s\n' "$current_step"
+              "$@"
+              printf 'Completed: %s\n::endgroup::\n' "$current_step"
+            }
+
+            show_pm2_contexts() {
+              printf 'SSH user: %s\n' "$(whoami)"
+              printf 'SSH home: %s\n' "$HOME"
+              printf 'Ubuntu PM2 home: %s\n' "${PM2_HOME:-$HOME/.pm2}"
+              echo 'PM2 processes visible to the SSH user:'
+              if command -v pm2; then
+                if ! pm2 list; then
+                  echo 'Could not list PM2 processes for the SSH user.'
+                fi
+              else
+                echo 'PM2 is not available on the SSH user PATH.'
+              fi
+              echo 'PM2 processes visible to sudo/root (the restart target):'
+              if ! sudo -n pm2 list; then
+                echo 'Could not list root PM2 processes. Check sudo permissions and the root PM2 installation.'
+              fi
+              echo 'If only the Ubuntu list has the app, use pm2 restart without sudo.'
+              echo 'If both lists are empty, PM2 has no registered app in these contexts; restart cannot start a new app.'
+            }
+
+            run_step 'Enter /home/ubuntu/toshcon-server' cd /home/ubuntu/toshcon-server
+            run_step 'Inspect Ubuntu and root PM2 process lists' show_pm2_contexts
+            run_step 'Switch to dev' git checkout dev
+            run_step 'Fetch remote branches' git fetch --all
+            run_step 'Reset checkout to origin/dev' git reset --hard origin/dev
+            run_step 'Pull dev code' git pull origin dev
+            run_step 'Install dependencies with sudo npm i' sudo -n npm i
+            run_step 'Build server with sudo npm run build' sudo -n npm run build
+            run_step 'Restart root PM2 processes with sudo pm2 restart all' sudo -n pm2 restart all --update-env
+            echo 'Deployment completed successfully.'
+            DEPLOY
 
 # jobs:
 #   Deploy:
