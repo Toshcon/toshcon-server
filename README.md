@@ -13,6 +13,48 @@ validated alongside `DATABASE_URL` before startup.
 `src/app.ts` configures middleware and routes; `src/index.ts` starts the listener.
 The health route and controller live in `src/api/v1/modules/health/`.
 
+## User and organisation APIs
+
+- `GET /api/v1/users` returns `{ data: [...] }` from `users` with a left-joined
+  `organisation` object (null for users without an organisation). Authentication
+  provider client identifiers are excluded. Results are newest first.
+- `GET /api/v1/organisations` returns `{ data: [...] }` from `organisation`,
+  including organisations without users, newest first.
+
+Both endpoints are read-only, send `Cache-Control: no-store`, and use the existing
+CORS origin. Database failures return a generic JSON 500 response. They follow
+the existing server access model; admin authentication is not implemented yet.
+No migrations, seeds, or database writes are performed by these endpoints.
+
+## Client authentication
+
+`client-web` uses NextAuth with a Cognito-backed Credentials provider and local sign-in forms. Configure the matching Cognito values in
+`.env.example`; full pool, app client authentication-flow, and email-code setup is
+in `../client-web/README.md`. `CLIENT_ORIGIN` defaults to port 3001, alongside
+`ADMIN_ORIGIN` on port 3000.
+
+`POST /api/v1/auth/signup`, `/confirm`, `/resend`, `/login`, `/forgot-password`,
+and `/reset-password` are public and rate limited. `/login` uses Cognito
+`USER_PASSWORD_AUTH`; enable `ALLOW_USER_PASSWORD_AUTH` on the app client.
+Supported MFA challenges are answered through the same login endpoint.
+`POST /api/v1/auth/refresh` uses `GetTokensFromRefreshToken`; `/logout` uses
+`RevokeToken`. Refresh tokens are handled by NextAuth server-side, never returned
+in the browser session. No hosted UI redirects are used.
+`GET /api/v1/auth/me` and `POST /api/v1/auth/onboarding` require a verified Cognito
+access token. Token signature, expiry, pool, and client are checked; GetUser
+supplies the verified email and name. Request bodies cannot set identity,
+loyalty points, membership IDs, or verification flags.
+
+Onboarding accepts normal, dealer, oem, epc, or other. Other requires free text;
+dealer/oem/epc require organisation details. User and organisation creation are
+one transaction, protected by a subject-scoped advisory lock for idempotence.
+The Cognito subject is stored in the existing `authClientId` field (legacy SQL
+`auth0_client_id`). No migration is required. Duplicated existing organisation
+names or contacts return 409; no automatic membership is granted.
+
+Missing Cognito settings return 503 for authentication operations. Existing
+admin APIs and health remain available. Passwords and OTPs are never stored.
+
 ## Commands
 
 Run these from `server/`:
@@ -27,7 +69,8 @@ Run these from `server/`:
 | `npm run generate` | Generate SQL migrations from the Drizzle schema. |
 
 The existing `db:migrate` and `db:generate` scripts remain available as aliases.
-No tests have been added yet.
+The directory tests cover joined and unlinked users, response serialization, empty
+lists, and safe API failures without changing the database.
 
 ## Structure
 

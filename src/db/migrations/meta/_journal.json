@@ -15,6 +15,13 @@
       "when": 1796017284041,
       "tag": "0001_concerned_rafael_vega",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796033521829,
+      "tag": "0002_strange_blur",
+      "breakpoints": true
     }
   ]
 }
