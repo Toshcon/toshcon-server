@@ -1,73 +1,34 @@
-name: Check and deploy dev
+# ##############################################################
+name: Deploy
 
 on:
   pull_request:
     branches: [dev]
     types: [opened, synchronize, reopened, edited, ready_for_review, closed]
 
-permissions:
-  contents: read
-
 jobs:
-  build:
-    name: Dev PR build
-    if: github.event.action != 'closed' || github.event.pull_request.merged == true
+  Deploy:
+    name: Deploy to EC2
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+
     steps:
-      - name: Check out PR merge commit
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-          package-manager-cache: false
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build server
-        run: npm run build
-
-  readiness:
-    name: Dev SSH readiness
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Check out SSH check script
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - name: Verify SSH and server prerequisites without deploying
+      - uses: actions/checkout@v2
+      - name: Build & Deploy
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.DEV_SSH_PRIVATE_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.DEV_SSH_KNOWN_HOSTS }}
-          PM2_APP: ${{ vars.DEV_PM2_APP || 'toshcon-server' }}
-        run: bash .github/scripts/dev-server-ssh.sh readiness
+          PRIVATE_KEY: ${{ secrets.DEV_SSH_PRIVATE_KEY }}
+          HOSTNAME: ${{secrets.DEV_SSH_HOST}}
 
-  deploy:
-    name: Deploy to dev server
-    if: github.event.action == 'closed' && github.event.pull_request.merged == true
-    needs: [build, readiness]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    concurrency:
-      group: deploy-server-dev
-      cancel-in-progress: false
-    steps:
-      - name: Check out deployment script
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
+        run: |
+          echo "$PRIVATE_KEY" > private_key && chmod 600 private_key
+          ssh -o StrictHostKeyChecking=no -i private_key ubuntu@${HOSTNAME} '
 
-      - name: Pull dev, build, and restart PM2 over SSH
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.DEV_SSH_PRIVATE_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.DEV_SSH_KNOWN_HOSTS }}
-          PM2_APP: ${{ vars.DEV_PM2_APP || 'toshcon-server' }}
-        run: bash .github/scripts/dev-server-ssh.sh deploy
+              # Now we have got the access of EC2 and we will start the deploy .
+              cd /home/ubuntu/toshcon-server  &&
+              git checkout dev &&
+              git fetch --all &&
+              git reset --hard origin/dev &&
+              git pull origin dev &&
+              sudo npm i &&
+              sudo npm run build &&
+              sudo pm2 restart my-server
+              '
