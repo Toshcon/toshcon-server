@@ -2,6 +2,50 @@
 
 TypeScript and Express server using Drizzle ORM with PostgreSQL on Supabase.
 
+## GitHub Actions
+
+Workflows live in this repository's `.github/workflows/` directory:
+
+- `main-pr-source.yml` checks every PR targeting `main` and passes only when
+  its source is this repository's `dev` branch. In GitHub Settings > Branches
+  or Rules > Rulesets, require pull requests and the **Dev branch only** status
+  check for `main`. The workflow reports a failure; the required status check
+  is what blocks a merge. See [GitHub branch protection documentation](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
+- `dev-merge-build-ssh.yml` runs after a PR is merged into `dev`. It checks out
+  that merge commit, installs dependencies with `npm ci`, and runs
+  `npm run build` on Node.js 24. Only after a successful build, a separate job
+  connects to `ubuntu@15.206.179.171`, enters `/home/ubuntu/toshcon-server`,
+  switches to `dev`, pulls with `git pull --ff-only origin dev`, installs
+  dependencies with `npm ci --include=dev`, runs `npm run build`, and restarts
+  the PM2 process with `--update-env`. Closing a PR without merging skips the
+  jobs. Remote deployments run one at a time; a failed command stops the
+  deployment before the next command runs.
+
+Before merging into `dev`, add these repository secrets under Settings >
+Secrets and variables > Actions:
+
+| Secret | Value |
+| --- | --- |
+| `DEV_SSH_PRIVATE_KEY` | Complete, unencrypted PEM private key, including the BEGIN/END lines and newlines. Its public key must be authorized for the remote `ubuntu` user. |
+| `DEV_SSH_KNOWN_HOSTS` | Verified SSH `known_hosts` entry for `15.206.179.171`. Replace any entry for the previous IP. |
+
+Obtain the host entry from a trusted machine using
+`ssh-keyscan -H 15.206.179.171`, verify its fingerprint against the server through
+a trusted channel, and save the entry as `DEV_SSH_KNOWN_HOSTS`. The workflow
+requires a matching host key and removes its temporary key files on exit.
+The server must accept SSH from the GitHub runner on port 22.
+
+The remote checkout must already exist at `/home/ubuntu/toshcon-server`, with
+the `dev` branch available and Git credentials allowing `ubuntu` to pull from
+`origin`. Node.js, npm, and PM2 must already be installed for `ubuntu`; the
+workflow loads `~/.nvm/nvm.sh` if present. Keep the application's `.env` on
+the server.
+
+The existing PM2 process is assumed to be named `toshcon-server`. If it has a
+different name, set the repository Actions **variable** `DEV_PM2_APP` to the
+name shown by `pm2 list`. The workflow checks that process exists before
+updating the checkout and uses [PM2's restart command](https://pm2.keymetrics.io/docs/usage/process-management/).
+
 ## HTTP server
 
 `npm run dev` starts the Express app on validated `PORT` (default `4000`).
