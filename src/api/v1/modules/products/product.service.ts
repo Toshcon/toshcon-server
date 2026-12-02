@@ -1,11 +1,8 @@
 import { and, asc, desc, eq, getTableColumns } from "drizzle-orm";
+import { HttpError } from "../../../../utils/http-error.js";
 import { db } from "../../../../db/index.js";
 import { products, productCategories, productTypes, productMedia, productDocuments } from "../../../../db/schema/index.js";
 import { getUploadType, type ProductCreateInput, type ProductDetailsInput, type ProductFilesInput } from "../../../../validations/index.js";
-
-export class ProductError extends Error {
-  constructor(public status: number, message: string) { super(message); }
-}
 
 type Reader = Pick<typeof db, "select">;
 function productQuery(reader: Reader = db) {
@@ -22,7 +19,7 @@ export async function listProducts() {
 
 export async function getProduct(id: string, reader: Reader = db) {
   const [row] = await productQuery(reader).where(eq(products.id, id));
-  if (!row) throw new ProductError(404, "Product not found.");
+  if (!row) throw new HttpError(404, "Product not found.");
   return row;
 }
 
@@ -52,9 +49,9 @@ export async function getProductOptions() {
 export async function saveDetails(id: string, input: ProductDetailsInput) {
   return db.transaction(async (tx) => {
     const [type] = await tx.select({ id: productTypes.id }).from(productTypes).where(and(eq(productTypes.id, input.productTypeId), eq(productTypes.productCategoryId, input.productCategoryId)));
-    if (!type) throw new ProductError(400, "The product type must belong to the selected category.");
+    if (!type) throw new HttpError(400, "The product type must belong to the selected category.");
     const [updated] = await tx.update(products).set(input).where(eq(products.id, id)).returning({ id: products.id });
-    if (!updated) throw new ProductError(404, "Product not found.");
+    if (!updated) throw new HttpError(404, "Product not found.");
     return getProduct(id, tx);
   });
 }
@@ -62,7 +59,7 @@ export async function saveDetails(id: string, input: ProductDetailsInput) {
 export async function createProduct(input: ProductCreateInput) {
   return db.transaction(async (tx) => {
     const [type] = await tx.select({ id: productTypes.id }).from(productTypes).where(and(eq(productTypes.id, input.productTypeId), eq(productTypes.productCategoryId, input.productCategoryId)));
-    if (!type) throw new ProductError(400, "The product type must belong to the selected category.");
+    if (!type) throw new HttpError(400, "The product type must belong to the selected category.");
     const [product] = await tx.insert(products).values(input).returning({ id: products.id });
     return getProduct(product!.id, tx);
   });
@@ -71,7 +68,7 @@ export async function createProduct(input: ProductCreateInput) {
 export async function saveImages(id: string, files: ProductFilesInput) {
   return db.transaction(async (tx) => {
     const [product] = await tx.select({ id: products.id }).from(products).where(eq(products.id, id)).for("update");
-    if (!product) throw new ProductError(404, "Product not found.");
+    if (!product) throw new HttpError(404, "Product not found.");
     await tx.delete(productMedia).where(and(eq(productMedia.productId, id), eq(productMedia.type, "image")));
     if (files.length) await tx.insert(productMedia).values(files.map((file, sortOrder) => ({ productId: id, type: "image" as const, link: file.key, name: file.name, altText: file.displayName, sortOrder })));
     const [updated] = await tx.update(products).set({ updatedAt: new Date() }).where(eq(products.id, id)).returning({ updatedAt: products.updatedAt });
@@ -82,7 +79,7 @@ export async function saveImages(id: string, files: ProductFilesInput) {
 export async function saveDocuments(id: string, files: ProductFilesInput) {
   return db.transaction(async (tx) => {
     const [product] = await tx.select({ id: products.id }).from(products).where(eq(products.id, id)).for("update");
-    if (!product) throw new ProductError(404, "Product not found.");
+    if (!product) throw new HttpError(404, "Product not found.");
     await tx.delete(productDocuments).where(eq(productDocuments.productId, id));
     if (files.length) await tx.insert(productDocuments).values(files.map((file, sortOrder) => ({ productId: id, link: file.key, name: file.displayName, mimeType: file.mimeType, sortOrder })));
     const [updated] = await tx.update(products).set({ updatedAt: new Date() }).where(eq(products.id, id)).returning({ updatedAt: products.updatedAt });

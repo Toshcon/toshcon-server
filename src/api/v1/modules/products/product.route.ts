@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { indexProducts, productOptions, showProduct, storeProduct, updateDetails, updateImages, updateDocuments, showProductImages, showProductDocuments, productErrorHandler } from "./product.controller.js";
+import { indexProducts, productOptions, showProduct, storeProduct, updateDetails, updateImages, updateDocuments, showProductImages, showProductDocuments } from "./product.controller.js";
 
 export const productRouter = Router();
 productRouter.get("/", indexProducts);
@@ -11,4 +11,3 @@ productRouter.get("/:id/images", showProductImages);
 productRouter.get("/:id/documents", showProductDocuments);
 productRouter.put("/:id/images", updateImages);
 productRouter.put("/:id/documents", updateDocuments);
-productRouter.use(productErrorHandler);

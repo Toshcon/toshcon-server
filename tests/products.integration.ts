@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { HttpError } from "../src/utils/http-error.js";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, closeDb } from "../src/db/index.js";
 import { productCategories, productTypes, products, productMedia } from "../src/db/schema/index.js";
-import { createProduct, getProduct, getProductImages, getProductDocuments, getProductOptions, listProducts, ProductError, saveDetails, saveImages, saveDocuments } from "../src/api/v1/modules/products/product.service.js";
+import { createProduct, getProduct, getProductImages, getProductDocuments, getProductOptions, listProducts, saveDetails, saveImages, saveDocuments } from "../src/api/v1/modules/products/product.service.js";
 import { productDetailsSchema } from "../src/validations/index.js";
 
 const originalTransaction = db.transaction.bind(db);
@@ -38,7 +39,7 @@ try {
       assert.equal((await getProductDocuments(created.id, tx)).length, 0);
       assert.equal((await getProduct(created.id, tx)).slug, creation.slug);
       await assert.rejects(createProduct({ ...creation, slug: `duplicate-${id}`, sku: null }));
-      await assert.rejects(createProduct({ ...creation, zId: `invalid-${id}`, productCategoryId: randomUUID() }), (error: unknown) => error instanceof ProductError && error.status === 400);
+      await assert.rejects(createProduct({ ...creation, zId: `invalid-${id}`, productCategoryId: randomUUID() }), (error: unknown) => error instanceof HttpError && error.status === 400);
       const saved = await saveDetails(id, input);
       assert.equal(saved.name, input.name);
       assert.equal(saved.stockQuantity, 12);
@@ -47,7 +48,7 @@ try {
       assert.equal(saved.dealerPrice, "110.00");
       assert.equal(saved.gstRate, "18.00");
       assert.equal(saved.categoryName, "Test category");
-      await assert.rejects(saveDetails(id, { ...input, productCategoryId: randomUUID() }), (error: unknown) => error instanceof ProductError && error.status === 400);
+      await assert.rejects(saveDetails(id, { ...input, productCategoryId: randomUUID() }), (error: unknown) => error instanceof HttpError && error.status === 400);
       const images = ["First", "Second"].map((name) => ({ key: `products/images/${randomUUID()}.png`, name: `${name}.png`, displayName: name, mimeType: "image/png" }));
       await saveImages(id, images);
       const docs = [{ key: `products/documents/${randomUUID()}.pdf`, name: "manual.pdf", displayName: "Installation guide", mimeType: "application/pdf" }];

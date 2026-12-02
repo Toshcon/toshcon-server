@@ -107,3 +107,19 @@ test("category, type and file validation rejects invalid requests before databas
     assert.equal(queries.length, 0);
   });
 });
+
+test("route failures reach shared middleware with safe JSON responses", async () => {
+  mock.method(pool, "query", async () => { throw new Error("private database details"); });
+  await withApi(async (base) => {
+    for (const path of ["/products", "/product-categories", "/product-types"]) {
+      const response = await fetch(base + path);
+      assert.equal(response.status, 500);
+      const body = await response.json();
+      assert.equal(typeof body.message, "string");
+      assert.doesNotMatch(body.message, /private database details/);
+    }
+    const response = await fetch(`${base}/products`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{bad" });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { message: "Invalid JSON body." });
+  });
+});
