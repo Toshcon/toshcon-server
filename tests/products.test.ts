@@ -33,3 +33,14 @@ test("accepts storage keys and rejects URLs and the wrong file collection", () =
   assert.equal(productDetailsSchema.safeParse({ ...details, bannerImage: "data:image/png;base64,abc" }).success, false);
   assert.ok(productDocumentsSchema.safeParse([{ ...file, key: `products/documents/${randomUUID()}.pdf`, mimeType: "application/pdf" }]).success);
 });
+
+test("storage keys reject extensions outside their upload collection", () => {
+  assert.equal(productImagesSchema.safeParse([{ ...file, key: `products/images/${randomUUID()}.pdf` }]).success, false);
+  assert.equal(productDocumentsSchema.safeParse([{ ...file, key: `products/documents/${randomUUID()}.png` }]).success, false);
+  assert.equal(productDetailsSchema.safeParse({ ...details, bannerImage: `products/images/${randomUUID()}.pdf` }).success, false);
+});
+
+test("detail updates cannot overwrite the product Zoho ID", () => {
+  const parsed = productDetailsSchema.parse({ ...details, zId: "replacement-id" });
+  assert.equal("zId" in parsed, false);
+});

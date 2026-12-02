@@ -1,20 +1,17 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { after, before, test } from "node:test";
-import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { app } from "../src/app.js";
+import { MAX_UPLOAD_SIZE } from "../src/constants/uploads.js";
 import { s3 } from "../src/utils/s3.js";
-import { getUploadType, MAX_UPLOAD_SIZE, storageKeySchema } from "../src/validations/index.js";
+import { getUploadType, storageKeySchema } from "../src/validations/index.js";
 
 const server = app.listen(0, "127.0.0.1");
-const writes: PutObjectCommand[] = [];
-let failUpload = false;
 const originalSend = s3.send;
-s3.send = (async (command: unknown) => {
-  assert.ok(command instanceof PutObjectCommand || command instanceof GetObjectCommand);
-  if (failUpload) throw new Error("Storage unavailable");
-  if (command instanceof PutObjectCommand) writes.push(command);
-  return {};
+let storageRequests = 0;
+s3.send = (async () => {
+  storageRequests++;
+  throw new Error("File bytes must go directly to S3");
 }) as typeof s3.send;
 let baseUrl: string;
 
@@ -27,69 +24,92 @@ before(async () => {
 
 after(async () => {
   s3.send = originalSend;
-  server.close();
-  await once(server, "close");
+  await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 });
 
-function upload(kind: string, name: string, type: string, body = new Uint8Array([1, 2, 3])) {
-  const form = new FormData();
-  form.append("file", new Blob([body], { type }), name);
-  return fetch(`${baseUrl}/${kind}`, { method: "POST", body: form });
+function upload(kind: string, input: unknown) {
+  return fetch(`${baseUrl}/${kind}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
 }
 
-test("uploads images and documents and returns only storage references", async () => {
-  for (const [kind, name, type] of [["images", "photo.png", "image/png"], ["documents", "manual.pdf", "application/pdf"]]) {
-    const response = await upload(kind!, name!, type!);
+test("issues short-lived direct upload URLs bound to type, size and storage key", async () => {
+  for (const [kind, name, mimeType] of [["images", "photo.png", "image/png"], ["documents", "manual.pdf", "application/pdf"]]) {
+    const response = await upload(kind!, { name, mimeType, size: 3 });
     const body = await response.json();
     assert.equal(response.status, 201, JSON.stringify(body));
     assert.ok(storageKeySchema.safeParse(body.key).success);
     assert.equal(body.name, name);
-    assert.equal(body.mimeType, type);
+    assert.equal(body.mimeType, mimeType);
     assert.equal(body.size, 3);
-    assert.equal(body.url, undefined);
-    assert.equal(writes.at(-1)?.input.Key, body.key);
-    assert.equal(writes.at(-1)?.input.ContentType, type);
-    assert.ok(writes.at(-1)?.input.ContentDisposition?.includes(name!));
+    assert.equal(body.expiresIn, 300);
+    assert.equal(body.headers["Content-Type"], mimeType);
+    assert.match(body.headers["Content-Disposition"], kind === "images" ? /^inline;/ : /^attachment;/);
+    const url = new URL(body.uploadUrl);
+    assert.equal(url.protocol, "https:");
+    assert.ok(url.pathname.endsWith(body.key));
+    assert.equal(url.searchParams.get("X-Amz-Expires"), "300");
+    const headers = url.searchParams.get("X-Amz-SignedHeaders")!.split(";");
+    for (const header of ["content-type", "content-length", "content-disposition", "host"]) assert.ok(headers.includes(header));
+    assert.equal(url.searchParams.has("x-amz-checksum-crc32"), false);
+    assert.equal(response.headers.get("cache-control"), "no-store");
   }
+  assert.equal(storageRequests, 0);
 });
 
-test("rejects empty, oversized, unsupported, and mismatched files before S3", async () => {
-  const count = writes.length;
-  for (const [kind, name, type, bytes] of [
-    ["images", "empty.png", "image/png", new Uint8Array()],
-    ["images", "large.png", "image/png", new Uint8Array(MAX_UPLOAD_SIZE + 1)],
-    ["images", "manual.pdf", "application/pdf", new Uint8Array([1])],
-    ["documents", "bad.exe", "application/octet-stream", new Uint8Array([1])],
-    ["images", "fake.png", "text/html", new Uint8Array([1])],
-    ["other", "photo.png", "image/png", new Uint8Array([1])],
-  ] as const) {
-    assert.equal((await upload(kind, name, type, bytes)).status, 400);
+test("rejects invalid metadata, unsafe names, unsupported types and extra fields", async () => {
+  const valid = { name: "photo.png", mimeType: "image/png", size: 3 };
+  for (const input of [
+    {}, { ...valid, size: 0 }, { ...valid, size: -1 }, { ...valid, size: MAX_UPLOAD_SIZE + 1 },
+    { ...valid, size: 1.5 }, { ...valid, size: "3" }, { ...valid, name: "../photo.png" },
+    { ...valid, name: "bad\r\n.png" }, { ...valid, name: "x".repeat(501) },
+    { ...valid, name: "file.svg", mimeType: "image/svg+xml" }, { ...valid, mimeType: "text/html" },
+    { ...valid, key: "chosen-by-client.png" }, { ...valid, file: "base64-data" },
+  ]) {
+    const response = await upload("images", input);
+    assert.equal(response.status, 400, JSON.stringify(input));
+    assert.equal((await response.json()).uploadUrl, undefined);
   }
-  assert.equal(writes.length, count);
+  assert.equal((await upload("other", valid)).status, 400);
+  assert.equal((await upload("documents", valid)).status, 400);
+  assert.equal((await upload("images", { ...valid, size: MAX_UPLOAD_SIZE })).status, 201);
+  assert.equal(storageRequests, 0);
 });
 
-test("rejects missing files and multiple files", async () => {
-  assert.equal((await fetch(`${baseUrl}/images`, { method: "POST" })).status, 400);
+test("rejects multipart file bodies without processing or forwarding them", async () => {
   const form = new FormData();
-  form.append("file", new Blob(["one"], { type: "image/png" }), "one.png");
-  form.append("file", new Blob(["two"], { type: "image/png" }), "two.png");
-  assert.equal((await fetch(`${baseUrl}/images`, { method: "POST", body: form })).status, 400);
+  form.append("file", new Blob(["file bytes"], { type: "image/png" }), "photo.png");
+  const response = await fetch(`${baseUrl}/images`, { method: "POST", body: form });
+  assert.equal(response.status, 400);
+  assert.equal(storageRequests, 0);
 });
 
-test("storage failures return a useful error without saving a reference", async () => {
-  failUpload = true;
+test("normalizes browser MIME fallbacks and generates unique keys", async () => {
+  const input = { name: "PHOTO.JPG", mimeType: "", size: 3 };
+  const first = await (await upload("images", input)).json();
+  const second = await (await upload("images", input)).json();
+  assert.equal(first.mimeType, "image/jpeg");
+  assert.equal(first.headers["Content-Type"], "image/jpeg");
+  assert.ok(first.key.endsWith(".jpg"));
+  assert.notEqual(first.key, second.key);
+});
+
+test("signing failures return a useful error without an upload link", async () => {
+  s3.middlewareStack.add(() => async () => { throw new Error("Signing unavailable"); }, { step: "initialize", name: "failUploadSigning" });
   try {
-    const response = await upload("images", "photo.png", "image/png");
+    const response = await upload("images", { name: "photo.png", mimeType: "image/png", size: 3 });
     assert.equal(response.status, 502);
     const body = await response.json();
-    assert.equal(body.key, undefined);
+    assert.equal(body.uploadUrl, undefined);
     assert.match(body.message, /try again/i);
   } finally {
-    failUpload = false;
+    s3.middlewareStack.remove("failUploadSigning");
   }
 });
 
-test("read redirects use expiring signed URLs and reject URLs or other bucket keys", async () => {
+test("read redirects use expiring signed URLs and reject invalid storage keys", async () => {
   const key = "products/images/12345678-1234-4234-8234-123456789abc.png";
   const response = await fetch(`${baseUrl}/file?key=${encodeURIComponent(key)}`, { redirect: "manual" });
   assert.equal(response.status, 302);

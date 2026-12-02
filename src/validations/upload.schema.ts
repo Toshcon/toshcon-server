@@ -1,36 +1,24 @@
 import { extname } from "node:path";
 import { z } from "zod";
+import { DOCUMENT_TYPES, IMAGE_TYPES, MAX_UPLOAD_SIZE } from "../constants/uploads.js";
 
-export const MAX_UPLOAD_SIZE = 10 * 1024 * 1024;
 export const uploadKindSchema = z.enum(["images", "documents"]);
 export type UploadKind = z.infer<typeof uploadKindSchema>;
 
-const imageTypes: Record<string, string> = {
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
-  ".avif": "image/avif",
-};
-const documentTypes: Record<string, string> = {
-  ".pdf": "application/pdf",
-  ".doc": "application/msword",
-  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  ".xls": "application/vnd.ms-excel",
-  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  ".txt": "text/plain",
-  ".csv": "text/csv",
-};
+export const uploadRequestSchema = z.strictObject({
+  name: z.string().trim().min(1).max(500).regex(/^[^/\\\x00-\x1f\x7f]+$/, "Invalid file name"),
+  mimeType: z.string().trim().max(150),
+  size: z.number().int().min(1, "Choose a non-empty file.").max(MAX_UPLOAD_SIZE, "Files must be 2 MB or smaller."),
+});
 
 export const storageKeySchema = z.string().regex(
-  /^products\/(images|documents)\/[0-9a-f-]{36}\.(png|jpg|jpeg|webp|gif|avif|pdf|doc|docx|xls|xlsx|txt|csv)$/,
+  /^products\/(images\/[0-9a-f-]{36}\.(png|jpg|jpeg|webp|gif|avif)|documents\/[0-9a-f-]{36}\.(pdf|doc|docx|xls|xlsx|txt|csv))$/,
   "Invalid storage key",
 );
 
 export function getUploadType(kind: UploadKind, name: string, mimeType: string) {
   const extension = extname(name).toLowerCase();
-  const contentType = (kind === "images" ? imageTypes : documentTypes)[extension];
+  const contentType = (kind === "images" ? IMAGE_TYPES : DOCUMENT_TYPES)[extension];
   const genericType = !mimeType || mimeType === "application/octet-stream";
   const csvType = extension === ".csv" && ["text/plain", "application/vnd.ms-excel"].includes(mimeType);
   if (!contentType || (!genericType && !csvType && mimeType !== contentType)) return null;

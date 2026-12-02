@@ -8,19 +8,12 @@ export const productCategoryCreateSchema = z.object({
   bannerImage: storageKeySchema.refine((key) => key.startsWith("products/images/"), "Choose an uploaded image").nullable(),
   sortOrder: z.number().int().min(0).max(2147483647),
   isActive: z.boolean(),
-});
+}).strict();
 
 export const productTypeCreateSchema = productCategoryCreateSchema.extend({
+  name: z.string().trim().min(3, "Product type name must have at least 3 characters").max(250),
   productCategoryId: z.uuid("Choose a category"),
-});
-
-export const productCategoryWithTypesSchema = productCategoryCreateSchema.extend({
-  types: z.array(productCategoryCreateSchema).max(100).default([]).refine(
-    (types) => new Set(types.map((type) => type.slug)).size === types.length,
-    "Each product type must have a unique slug within the category",
-  ),
 });
 
 export type ProductCategoryCreateInput = z.infer<typeof productCategoryCreateSchema>;
 export type ProductTypeCreateInput = z.infer<typeof productTypeCreateSchema>;
-export type ProductCategoryWithTypesInput = z.infer<typeof productCategoryWithTypesSchema>;

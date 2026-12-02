@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
 import { app } from "../src/app.js";
 import { db, closeDb } from "../src/db/index.js";
-import { productCategories } from "../src/db/schema/index.js";
-import { createProductCategory } from "../src/api/v1/modules/product-categories/product-category.service.js";
 
 const server = app.listen(0, "127.0.0.1");
 const original = { insert: db.insert, select: db.select, update: db.update, transaction: db.transaction };
@@ -48,29 +45,12 @@ try {
     const category = await request("/product-categories", 201, input);
     assert.equal(category.bannerImage, input.bannerImage);
     assert.equal(category.sortOrder, 3);
-    const bundled = await request("/product-categories", 201, { ...input, slug: `${prefix}-bundle`, types: [
-      { ...input, name: "First type", slug: "first-type", sortOrder: 1 },
-      { ...input, name: "Second type", slug: "second-type", sortOrder: 2, isActive: false },
-    ] });
-    const bundledTypes = await request(`/product-types?categoryId=${bundled.id}`, 200);
-    assert.equal(bundledTypes.length, 2);
-    assert.ok(bundledTypes.every((type: { productCategoryId: string }) => type.productCategoryId === bundled.id));
-    assert.equal(bundledTypes[0].name, "First type");
-    assert.equal(bundledTypes[1].isActive, false);
-    await request("/product-categories", 400, { ...input, slug: `${prefix}-invalid`, types: [input, input] });
-    await tx.transaction(async (savepoint) => {
-      db.transaction = savepoint.transaction.bind(savepoint) as typeof db.transaction;
-      try {
-        await assert.rejects(createProductCategory({ ...input, slug: `${prefix}-atomic`, types: [input, input] }));
-        const leftovers = await savepoint.select().from(productCategories).where(eq(productCategories.slug, `${prefix}-atomic`));
-        assert.equal(leftovers.length, 0);
-      } finally {
-        Object.assign(db, original);
-      }
-    });
+    await request("/product-categories", 400, { ...input, slug: `${prefix}-bundle`, types: [input] });
+    assert.deepEqual(await request(`/product-types?categoryId=${category.id}`, 200), []);
     const other = await request("/product-categories", 201, { ...input, slug: `${prefix}-other` });
     await request("/product-categories", 409, input);
     const typeInput = { ...input, productCategoryId: category.id };
+    await request("/product-types", 400, { ...typeInput, name: " ab " });
     const type = await request("/product-types", 201, typeInput);
     assert.equal(type.productCategoryId, category.id);
     await request("/product-types", 409, typeInput);
@@ -98,8 +78,8 @@ try {
       bannerImage: null, isActive: true, unitPrice: "100.00", dealerPrice: null,
       gstRate: null, productGroup: null, productCode: null, hsnCode: null,
     });
-    assert.equal(product.product.productCategoryId, category.id);
-    assert.equal(product.product.productTypeId, type.id);
+    assert.equal(product.productCategoryId, category.id);
+    assert.equal(product.productTypeId, type.id);
     const updatedCategory = { ...input, name: "Renamed category", isActive: false, sortOrder: 8 };
     await request(`/product-categories/${category.id}`, 200, updatedCategory, "PUT");
     const categoryReloaded = await request(`/product-categories/${category.id}`, 200);
@@ -109,6 +89,7 @@ try {
     await request(`/product-categories/${other.id}`, 409, updatedCategory, "PUT");
     const updatedType = { ...typeInput, name: "Renamed type", sortOrder: 6 };
     await request(`/product-types/${type.id}`, 200, updatedType, "PUT");
+    await request(`/product-types/${type.id}`, 400, { ...updatedType, name: "ab" }, "PUT");
     const typeReloaded = await request(`/product-types/${type.id}`, 200);
     assert.equal(typeReloaded.name, updatedType.name);
     assert.equal(typeReloaded.sortOrder, 6);

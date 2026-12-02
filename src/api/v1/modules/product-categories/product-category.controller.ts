@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { HttpError } from "../../../../utils/http-error.js";
-import { productCategoryCreateSchema, productCategoryWithTypesSchema, productIdSchema } from "../../../../validations/index.js";
+import { productCategoryCreateSchema, productIdSchema } from "../../../../validations/index.js";
 import { createProductCategory, getProductCategory, listProductCategories, updateProductCategory } from "./product-category.service.js";
 
 export async function indexProductCategories(_request: Request, response: Response) {
@@ -9,7 +9,7 @@ export async function indexProductCategories(_request: Request, response: Respon
 }
 
 export async function storeProductCategory(request: Request, response: Response) {
-  const input = productCategoryWithTypesSchema.safeParse(request.body);
+  const input = productCategoryCreateSchema.safeParse(request.body);
   if (!input.success) throw new HttpError(400, input.error.issues[0]?.message || "Check the category details.");
   response.status(201).json(await createProductCategory(input.data));
 }

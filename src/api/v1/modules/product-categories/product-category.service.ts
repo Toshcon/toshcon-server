@@ -1,20 +1,16 @@
 import { asc, eq } from "drizzle-orm";
 import { db } from "../../../../db/index.js";
-import { productCategories, productTypes } from "../../../../db/schema/index.js";
-import type { ProductCategoryCreateInput, ProductCategoryWithTypesInput } from "../../../../validations/index.js";
+import { productCategories } from "../../../../db/schema/index.js";
+import type { ProductCategoryCreateInput } from "../../../../validations/index.js";
 import { HttpError } from "../../../../utils/http-error.js";
 
 export function listProductCategories() {
   return db.select().from(productCategories).orderBy(asc(productCategories.sortOrder), asc(productCategories.name), asc(productCategories.id));
 }
 
-export async function createProductCategory(input: ProductCategoryWithTypesInput) {
-  const { types, ...details } = input;
-  return db.transaction(async (tx) => {
-    const [category] = await tx.insert(productCategories).values(details).returning();
-    if (types.length) await tx.insert(productTypes).values(types.map((type) => ({ ...type, productCategoryId: category!.id })));
-    return category!;
-  });
+export async function createProductCategory(input: ProductCategoryCreateInput) {
+  const [category] = await db.insert(productCategories).values(input).returning();
+  return category!;
 }
 
 export async function getProductCategory(id: string) {

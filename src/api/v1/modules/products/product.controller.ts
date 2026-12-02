@@ -1,6 +1,6 @@
 import type { Request, Response, ErrorRequestHandler } from "express";
 import { productCreateSchema, productDetailsSchema, productDocumentsSchema, productIdSchema, productImagesSchema } from "../../../../validations/index.js";
-import { createProduct, getProduct, getProductOptions, listProducts, ProductError, saveDetails, saveFiles } from "./product.service.js";
+import { createProduct, getProduct, getProductImages, getProductDocuments, getProductOptions, listProducts, ProductError, saveDetails, saveImages, saveDocuments } from "./product.service.js";
 
 function idFrom(request: Request) {
   const result = productIdSchema.safeParse(request.params.id);
@@ -31,13 +31,28 @@ export async function updateDetails(request: Request, response: Response) {
   if (!input.success) throw new ProductError(400, input.error.issues[0]?.message || "Check the product details.");
   response.json(await saveDetails(id, input.data));
 }
-export async function updateFiles(request: Request, response: Response) {
+export async function showProductImages(request: Request, response: Response) {
+  response.setHeader("Cache-Control", "no-store");
+  response.json(await getProductImages(idFrom(request)));
+}
+
+export async function showProductDocuments(request: Request, response: Response) {
+  response.setHeader("Cache-Control", "no-store");
+  response.json(await getProductDocuments(idFrom(request)));
+}
+
+export async function updateImages(request: Request, response: Response) {
   const id = idFrom(request);
-  const kind = request.params.kind;
-  if (kind !== "images" && kind !== "documents") throw new ProductError(404, "Unknown product section.");
-  const input = (kind === "images" ? productImagesSchema : productDocumentsSchema).safeParse(request.body);
-  if (!input.success) throw new ProductError(400, input.error.issues[0]?.message || "Check the product files.");
-  response.json(await saveFiles(id, kind, input.data));
+  const input = productImagesSchema.safeParse(request.body);
+  if (!input.success) throw new ProductError(400, input.error.issues[0]?.message || "Check the product images.");
+  response.json(await saveImages(id, input.data));
+}
+
+export async function updateDocuments(request: Request, response: Response) {
+  const id = idFrom(request);
+  const input = productDocumentsSchema.safeParse(request.body);
+  if (!input.success) throw new ProductError(400, input.error.issues[0]?.message || "Check the product documents.");
+  response.json(await saveDocuments(id, input.data));
 }
 
 export const productErrorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
