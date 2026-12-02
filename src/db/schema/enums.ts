@@ -28,3 +28,9 @@ export const enquiryStatusEnum = pgEnum("enquiry_status", [
   "resolved",
   "closed",
 ]);
+
+export const UserOrganisationRolesEnum = pgEnum("user_organisation_roles", [
+  "admin",
+  "member",
+  "invited",
+]);

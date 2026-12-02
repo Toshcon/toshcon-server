@@ -1,0 +1,32 @@
+name: Deploy
+on:
+  pull_request:
+    branches: [dev]
+    types: [closed]
+
+jobs:
+  build-and-push:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Out Repo
+        uses: actions/checkout@v2
+
+      - name: Deploy to EC2
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.DEV_SSH_HOST }}
+          username: ubuntu
+          key: ${{ secrets.DEV_SSH_PRIVATE_KEY }}
+          script: |
+            bash -se <<'DEPLOY'
+            set -e -o pipefail
+            cd /home/ubuntu/toshcon-server
+            git checkout dev
+            git fetch --all
+            git reset --hard origin/dev
+            git pull origin dev
+            sudo -n npm i
+            sudo -n npm run build
+            pm2 restart my-server --update-env
+            DEPLOY

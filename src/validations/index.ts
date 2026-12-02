@@ -6,3 +6,7 @@ export { productIdSchema, productCreateSchema, productDetailsSchema, productImag
 export type { ProductCreateInput, ProductDetailsInput, ProductFilesInput } from "./product.schema.js";
 export { productCategoryCreateSchema, productCategoryWithTypesSchema, productTypeCreateSchema } from "./product-classification.schema.js";
 export type { ProductCategoryCreateInput, ProductCategoryWithTypesInput, ProductTypeCreateInput } from "./product-classification.schema.js";
+export { signUpSchema, confirmSignUpSchema, resendCodeSchema, onboardingSchema, organisationInputSchema } from "./auth.schema.js";
+export type { SignUpInput, OnboardingInput } from "./auth.schema.js";
+export { loginSchema, challengeSchema, refreshSessionSchema, resetPasswordSchema } from "./auth.schema.js";
+export type { LoginInput } from "./auth.schema.js";

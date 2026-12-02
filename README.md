@@ -2,6 +2,77 @@
 
 TypeScript and Express server using Drizzle ORM with PostgreSQL on Supabase.
 
+## GitHub Actions
+
+Workflows live in this repository's `.github/workflows/` directory:
+
+- `main-pr-source.yml` checks every PR targeting `main` and passes only when
+  its source is this repository's `dev` branch. In GitHub Settings > Branches
+  or Rules > Rulesets, require pull requests and the **Dev branch only** status
+  check for `main`. The workflow reports a failure; the required status check
+  is what blocks a merge. See [GitHub branch protection documentation](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
+- `dev-merge-build-ssh.yml` checks PRs targeting `dev` before merging. **Dev PR
+  build** installs dependencies with `npm ci` and runs `npm run build` on
+  Node.js 24 against GitHub's PR merge commit. **Dev SSH readiness** then
+  verifies the PEM key, host entry, SSH connection, Node/npm/Git/PM2 tools,
+  project folder, clean checkout, PM2 process, and Git access to `origin/dev`.
+  Readiness checks do not pull code, install dependencies, build on the
+  server, or restart PM2.
+- After merging into `dev`, the workflow repeats the build and readiness
+  checks before **Deploy to dev server** connects to `ubuntu@15.206.179.171`,
+  enters `/home/ubuntu/toshcon-server`,
+  switches to `dev`, pulls with `git pull --ff-only origin dev`, installs
+  dependencies with `npm ci --include=dev`, runs `npm run build`, and restarts
+  the PM2 process with `--update-env`. Closing a PR without merging skips the
+  jobs. Remote deployments run one at a time; a failed command stops the
+  deployment before the next command runs. Each SSH setup and remote command
+  has a named log group, completion message, and failure annotation with its
+  step name, line, and exit code. Private keys and application environment
+  values are not printed. npm caching is disabled to avoid cache-write warnings.
+
+### Required merge checks
+
+In GitHub Settings > Rules > Rulesets (or Branches > Branch protection),
+protect `dev` with **Require a pull request before merging** and **Require
+status checks to pass before merging**. Select both checks:
+
+- **Dev PR build**
+- **Dev SSH readiness**
+
+Enable **Require branches to be up to date before merging** and disable
+bypasses if everyone must meet these checks. Run the workflow on a PR once
+if the check names are not yet available in GitHub's selector. The workflow
+files alone do not configure or enforce branch protection. Merging remains
+a manual action, or uses GitHub auto-merge if separately enabled.
+
+Do not require **Deploy to dev server** before merging: deployment intentionally
+runs after the merge. A subsequent deployment failure does not undo the merge.
+
+Before merging into `dev`, add these repository secrets under Settings >
+Secrets and variables > Actions:
+
+| Secret | Value |
+| --- | --- |
+| `DEV_SSH_PRIVATE_KEY` | Complete, unencrypted PEM private key, including the BEGIN/END lines and newlines. Its public key must be authorized for the remote `ubuntu` user. |
+| `DEV_SSH_KNOWN_HOSTS` | Verified SSH `known_hosts` entry for `15.206.179.171`. Replace any entry for the previous IP. |
+
+Obtain the host entry from a trusted machine using
+`ssh-keyscan -H 15.206.179.171`, verify its fingerprint against the server through
+a trusted channel, and save the entry as `DEV_SSH_KNOWN_HOSTS`. The workflow
+requires a matching host key and removes its temporary key files on exit.
+The server must accept SSH from the GitHub runner on port 22.
+
+The remote checkout must already exist at `/home/ubuntu/toshcon-server`, with
+the `dev` branch available and Git credentials allowing `ubuntu` to pull from
+`origin`. Node.js, npm, and PM2 must already be installed for `ubuntu`; the
+workflow loads `~/.nvm/nvm.sh` if present. Keep the application's `.env` on
+the server.
+
+The existing PM2 process is assumed to be named `toshcon-server`. If it has a
+different name, set the repository Actions **variable** `DEV_PM2_APP` to the
+name shown by `pm2 list`. The workflow checks that process exists before
+updating the checkout and uses [PM2's restart command](https://pm2.keymetrics.io/docs/usage/process-management/).
+
 ## HTTP server
 
 `npm run dev` starts the Express app on validated `PORT` (default `4000`).
@@ -12,6 +83,48 @@ validated alongside `DATABASE_URL` before startup.
 
 `src/app.ts` configures middleware and routes; `src/index.ts` starts the listener.
 The health route and controller live in `src/api/v1/modules/health/`.
+
+## User and organisation APIs
+
+- `GET /api/v1/users` returns `{ data: [...] }` from `users` with a left-joined
+  `organisation` object (null for users without an organisation). Authentication
+  provider client identifiers are excluded. Results are newest first.
+- `GET /api/v1/organisations` returns `{ data: [...] }` from `organisation`,
+  including organisations without users, newest first.
+
+Both endpoints are read-only, send `Cache-Control: no-store`, and use the existing
+CORS origin. Database failures return a generic JSON 500 response. They follow
+the existing server access model; admin authentication is not implemented yet.
+No migrations, seeds, or database writes are performed by these endpoints.
+
+## Client authentication
+
+`client-web` uses NextAuth with a Cognito-backed Credentials provider and local sign-in forms. Configure the matching Cognito values in
+`.env.example`; full pool, app client authentication-flow, and email-code setup is
+in `../client-web/README.md`. `CLIENT_ORIGIN` defaults to port 3001, alongside
+`ADMIN_ORIGIN` on port 3000.
+
+`POST /api/v1/auth/signup`, `/confirm`, `/resend`, `/login`, `/forgot-password`,
+and `/reset-password` are public and rate limited. `/login` uses Cognito
+`USER_PASSWORD_AUTH`; enable `ALLOW_USER_PASSWORD_AUTH` on the app client.
+Supported MFA challenges are answered through the same login endpoint.
+`POST /api/v1/auth/refresh` uses `GetTokensFromRefreshToken`; `/logout` uses
+`RevokeToken`. Refresh tokens are handled by NextAuth server-side, never returned
+in the browser session. No hosted UI redirects are used.
+`GET /api/v1/auth/me` and `POST /api/v1/auth/onboarding` require a verified Cognito
+access token. Token signature, expiry, pool, and client are checked; GetUser
+supplies the verified email and name. Request bodies cannot set identity,
+loyalty points, membership IDs, or verification flags.
+
+Onboarding accepts normal, dealer, oem, epc, or other. Other requires free text;
+dealer/oem/epc require organisation details. User and organisation creation are
+one transaction, protected by a subject-scoped advisory lock for idempotence.
+The Cognito subject is stored in the existing `authClientId` field (legacy SQL
+`auth0_client_id`). No migration is required. Duplicated existing organisation
+names or contacts return 409; no automatic membership is granted.
+
+Missing Cognito settings return 503 for authentication operations. Existing
+admin APIs and health remain available. Passwords and OTPs are never stored.
 
 ## Commands
 
@@ -27,7 +140,8 @@ Run these from `server/`:
 | `npm run generate` | Generate SQL migrations from the Drizzle schema. |
 
 The existing `db:migrate` and `db:generate` scripts remain available as aliases.
-No tests have been added yet.
+The directory tests cover joined and unlinked users, response serialization, empty
+lists, and safe API failures without changing the database.
 
 ## Structure
 
