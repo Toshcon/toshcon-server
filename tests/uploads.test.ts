@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { after, before, test } from "node:test";
-import { app } from "../src/app.js";
-import { MAX_UPLOAD_SIZE } from "../src/constants/uploads.js";
+import { adminFetch as fetch, createTestApp } from "./helpers/admin-api.js";
+import { MAX_PDF_UPLOAD_SIZE, MAX_UPLOAD_SIZE } from "../src/constants/uploads.js";
 import { s3 } from "../src/utils/s3.js";
 import { getUploadType, storageKeySchema } from "../src/validations/index.js";
 
-const server = app.listen(0, "127.0.0.1");
+const server = createTestApp().listen(0, "127.0.0.1");
 const originalSend = s3.send;
 let storageRequests = 0;
 s3.send = (async () => {
@@ -27,11 +27,11 @@ after(async () => {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 });
 
-function upload(kind: string, input: unknown) {
-  return fetch(`${baseUrl}/${kind}`, {
+function upload(kind: string, input: Record<string, unknown>) {
+  return fetch(baseUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ kind, ...input }),
   });
 }
 
@@ -81,8 +81,47 @@ test("rejects invalid metadata, unsafe names, unsupported types and extra fields
 test("rejects multipart file bodies without processing or forwarding them", async () => {
   const form = new FormData();
   form.append("file", new Blob(["file bytes"], { type: "image/png" }), "photo.png");
-  const response = await fetch(`${baseUrl}/images`, { method: "POST", body: form });
+  const response = await fetch(baseUrl, { method: "POST", body: form });
   assert.equal(response.status, 400);
+  assert.equal(storageRequests, 0);
+});
+
+test("uses one signing endpoint and requires an explicit upload kind", async () => {
+  const input = { name: "photo.png", mimeType: "image/png", size: 3 };
+  const response = await fetch(baseUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  assert.equal(response.status, 400);
+  for (const kind of ["images", "documents"]) {
+    const legacyResponse = await fetch(`${baseUrl}/${kind}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    assert.equal(legacyResponse.status, 404);
+  }
+});
+
+test("allows PDFs up to 5 MB while keeping images and other documents at 2 MB", async () => {
+  for (const [kind, name, mimeType, limit] of [
+    ["images", "photo.png", "image/png", MAX_UPLOAD_SIZE],
+    ["documents", "manual.PDF", "application/pdf", MAX_PDF_UPLOAD_SIZE],
+    ["documents", "manual.pdf", "application/octet-stream", MAX_PDF_UPLOAD_SIZE],
+    ["documents", "manual.pdf", "", MAX_PDF_UPLOAD_SIZE],
+    ["documents", "manual.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", MAX_UPLOAD_SIZE],
+  ] as const) {
+    const accepted = await upload(kind, { name, mimeType, size: limit });
+    assert.equal(accepted.status, 201, `${name}: ${await accepted.text()}`);
+    const rejected = await upload(kind, { name, mimeType, size: limit + 1 });
+    assert.equal(rejected.status, 400, name);
+    const body = await rejected.json();
+    assert.equal(body.uploadUrl, undefined);
+    assert.match(body.message, new RegExp(`${limit / (1024 * 1024)} MB`));
+  }
+  assert.equal((await upload("documents", { name: "manual.pdf", mimeType: "image/png", size: MAX_PDF_UPLOAD_SIZE })).status, 400);
+  assert.equal((await upload("images", { name: "manual.pdf", mimeType: "application/pdf", size: 3 })).status, 400);
   assert.equal(storageRequests, 0);
 });
 

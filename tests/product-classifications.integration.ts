@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-import { app } from "../src/app.js";
+import { adminFetch as fetch, createTestApp } from "./helpers/admin-api.js";
 import { db, closeDb } from "../src/db/index.js";
 
-const server = app.listen(0, "127.0.0.1");
+const server = createTestApp().listen(0, "127.0.0.1");
 const original = { insert: db.insert, select: db.select, update: db.update, transaction: db.transaction };
 const rollback = new Error("Rollback catalog fixtures");
 const prefix = `test-${randomUUID()}`;

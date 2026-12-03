@@ -4,6 +4,7 @@ import { HttpError } from "../utils/http-error.js";
 
 export function createCognitoAuth(verify: (token: string) => Promise<CognitoIdentity> = verifyCognitoIdentity): RequestHandler {
   return async (request, response, next) => {
+    response.setHeader("Cache-Control", "no-store");
     const match = /^Bearer (\S+)$/i.exec(request.headers.authorization ?? "");
     if (!match?.[1]) return next(new HttpError(401, "Sign in to continue."));
     try {

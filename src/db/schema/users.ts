@@ -5,6 +5,7 @@ import {
   integer,
   pgTable,
   text,
+  timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -25,6 +26,11 @@ export const Organisation = pgTable(
     pincode: text("pincode"),
     country: text("country"),
     isVerified: boolean("is_verified").default(false).notNull(),
+    approvalStatus: text("approval_status").$type<"pending" | "approved" | "rejected">().default("pending").notNull(),
+    rejectionReason: text("rejection_reason"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewedBy: text("reviewed_by"),
+    notificationSentAt: timestamp("notification_sent_at", { withTimezone: true }),
     isActive: boolean("is_active").default(true).notNull(),
     ...timestamps(),
   },
@@ -82,6 +88,11 @@ export const OrganisationInvite = pgTable("organisation_invite", {
   invitedBy: uuid("invited_by").references(() => users.id, {
     onDelete: "cascade",
   }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).default(sql`now() + interval '7 days'`).notNull(),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  acceptedBy: uuid("accepted_by").references(() => users.id, { onDelete: "set null" }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
   ...timestamps(),
 });
 

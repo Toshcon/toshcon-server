@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { requireCognitoAuth } from "../../../../middlewares/cognito-auth.js";
+import { requireAdmin } from "../../../../middlewares/admin-auth.js";
 import { register, confirm, resend, me, onboarding, login, refresh, logout, forgot, reset } from "./auth.controller.js";
 
 export const authRouter = Router();
@@ -17,4 +18,7 @@ authRouter.post("/signup", publicLimiter, register);
 authRouter.post("/confirm", publicLimiter, confirm);
 authRouter.post("/resend", publicLimiter, resend);
 authRouter.get("/me", requireCognitoAuth, me);
+authRouter.get("/admin-session", requireCognitoAuth, requireAdmin, (_request, response) => {
+  response.set("Cache-Control", "no-store").json({ email: response.locals.identity.email });
+});
 authRouter.post("/onboarding", requireCognitoAuth, onboarding);

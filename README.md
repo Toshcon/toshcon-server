@@ -92,10 +92,131 @@ The health route and controller live in `src/api/v1/modules/health/`.
 - `GET /api/v1/organisations` returns `{ data: [...] }` from `organisation`,
   including organisations without users, newest first.
 
-Both endpoints are read-only, send `Cache-Control: no-store`, and use the existing
-CORS origin. Database failures return a generic JSON 500 response. They follow
-the existing server access model; admin authentication is not implemented yet.
-No migrations, seeds, or database writes are performed by these endpoints.
+Both list endpoints require a verified Cognito access token whose email is in
+the comma-separated `ADMIN_EMAILS` server setting. They send `Cache-Control:
+no-store`. Database failures return a generic JSON 500 response.
+
+The same Cognito authentication and `ADMIN_EMAILS` middleware protects every
+product, product-category and product-type read/write endpoint, product file
+reads, and image/document upload signing. It runs before the feature handlers;
+anonymous requests receive 401, and verified non-admin identities receive 403.
+The admin panel calls `/api/v1/admin/health` with the same protection. `/health`
+remains a public operational probe. Dealer-only GST signing and certificate
+routes retain their authenticated dealer/ownership rules.
+
+### Approvals and dealer GST certificates
+
+- `GET /api/v1/auth/admin-session` checks the Cognito identity and admin allowlist.
+- `PATCH /api/v1/users/:id/approval` accepts `{ "approved": true }` (or false
+  to return to pending). Approval requires an active user with verified email.
+- `GET /api/v1/organisations/:id/review` returns the organisation and GST
+  certificates submitted by its members.
+- `PATCH /api/v1/organisations/:id/approval` accepts `{ "approved": true,
+  "certificateIds": ["reviewed-document-uuid"] }`. Dealer organisations require
+  at least one certificate. The reviewed IDs must match the current certificates;
+  a new submission during review returns 409. Set approved to false to revoke.
+- `GET /api/v1/organisations/:id/certificates/:documentId/file` returns a signed
+  download URL. All organisation review/approval/file routes are admin-only.
+- `POST /api/v1/uploads` accepts `{ "kind": "images" | "documents" | "gst",
+  "name": "certificate.pdf", "mimeType": "application/pdf", "size": 1234 }`.
+  It returns a five-minute PUT URL, key, and required headers. File bytes upload
+  directly from the browser to S3. Images and other documents are limited to 2 MB;
+  PDFs are limited to 5 MB. GST supports PDFs and images only and requires a
+  verified Cognito token for an active dealer with an active linked organisation.
+- `GET /api/v1/users/me/gst-certificates` lists the signed-in dealer's submissions.
+- `POST /api/v1/users/me/gst-certificates` accepts `{ "key": "uploaded-key",
+  "name": "certificate.pdf" }`. It checks key ownership, S3 object existence,
+  content type and size, and attaches it using the existing `user_documents`
+  table. Duplicate attachment retries are idempotent. Each new submission resets
+  organisation approval to pending in the same transaction.
+- `GET /api/v1/users/me/gst-certificates/:id/file` returns a signed download URL
+  only for the dealer's own certificate. GST keys cannot use the public product
+  file redirect. Signed downloads expire after 15 minutes.
+
+User and organisation approval are separate; pending dealers can sign in and
+submit certificates. Approving an organisation also verifies its submitted GST
+documents. Rejection is a separate state from pending and inactive.
+
+### Organisation rejection, invitations and email
+
+Apply `src/db/migrations/0003_organisation_workflows.sql` through the normal
+Drizzle migration process before deploying this version. It adds organisation
+review/delivery fields and invitation expiry/acceptance/revocation fields.
+Previously verified organisations stay approved; legacy invitations expire seven
+days after original creation. Application startup does not apply migrations.
+
+- `PATCH /api/v1/organisations/:id/rejection` is platform-admin-only and accepts
+  `{ "reason": "Upload a clearer GST certificate.", "certificateIds": [] }`.
+  The reason must have 5–2000 characters and certificate IDs must match the
+  current review snapshot. Rejection leaves the organisation active. A dealer's
+  new certificate resets status to pending and clears the rejection/review fields.
+- Approval and rejection email the organisation email, falling back to an active
+  organisation admin's email. Pending decisions do not send decision emails.
+- `POST /api/v1/organisations/:id/notification` is platform-admin-only and retries
+  the current unsent notification. Sending starts after the decision commits,
+  using a separate row-locked transaction to serialize retries. A recorded send
+  is not resent; email failure does not undo the review.
+- `GET /api/v1/membership/team` lists the caller's members and invitations.
+  Only active admins of approved, active organisations can access it.
+- `POST /api/v1/membership/invitations` accepts `{ "email": "member@example.com" }`
+  and creates an invitation under the caller's organisation, then sends mail.
+- `POST /api/v1/membership/invitations/:id/resend` renews a pending invitation
+  for seven days and retries mail, with a one-minute cooldown including failures.
+  `DELETE /api/v1/membership/invitations/:id` revokes it. Both enforce admin
+  membership and organisation ownership.
+- `GET /api/v1/membership/invitations` lists invitations for the authenticated
+  Cognito email. Clients cannot supply a different recipient's email.
+- `POST /api/v1/membership/invitations/:id/accept` requires that verified email.
+  It rejects expired/revoked invitations, unapproved/inactive organisations,
+  former inviters without admin access, and accounts in another organisation.
+  New users may accept before onboarding. Acceptance assigns member access,
+  retains existing identity and loyalty points, and does not automatically
+  approve the account or grant platform admin access. Repeated acceptance by the
+  same member is idempotent. Invitation writes are limited to 20 per identity
+  per 15 minutes.
+
+The client dashboard includes team and received-invitation controls. Invitation
+mail links to `/invitations`; after sign-in, onboarding offers pending invitations
+before creating a second organisation.
+
+`src/utils/email.ts` provides the SES v2 utility. `email-templates.ts` contains
+escaped HTML and plain text for invitations, approval, and rejection. The logo
+is embedded as a MIME inline image from `assets/Toshcon.png`, without a public
+image dependency. Set these server-only values in `server/.env`:
+
+```dotenv
+SES_REGION=ap-south-1
+SES_FROM_EMAIL=toshcon@avtechnosys.com
+EMAIL_APP_URL=https://your-public-client-domain.example
+```
+
+SES reuses `AWS_ACCESS_KEY` and `AWS_SECRET_ACCESS_KEY` from the existing S3
+configuration; no separate SES credentials are needed. `SES_REGION` defaults to
+`AWS_REGION` when omitted. `EMAIL_APP_URL` is optional and defaults to
+`CLIENT_ORIGIN`; it controls the website base URL for invitation and dashboard
+buttons in mail. Use the public client domain in production.
+
+The sender must be verified in SES and the same IAM identity must be allowed to
+send mail in that region. SES sandbox accounts also require verified recipients.
+Delivery failure does not lose invitations or decisions. Responses
+include `notification.status` (`sent`, `failed`, `not_configured`, or decision
+states `already_sent`/`not_required`). The UI shows failures and offers retry.
+`sent` means accepted by SES, not confirmed inbox delivery. Tests, schema
+generation, and page reads do not send live email.
+
+Configure the S3 bucket CORS to allow PUT from `CLIENT_ORIGIN` and `ADMIN_ORIGIN`
+and the returned headers (`Content-Type`, `Content-Disposition`, `If-None-Match`),
+or use `AllowedHeaders: ["*"]`. GST uploads sign `If-None-Match: *` to prevent
+overwriting a submitted certificate. The server IAM identity needs access to
+read object metadata and sign PUT/GET requests for `organisations/*/gst/*` in
+addition to the existing `products/*` prefix. These AWS settings are not changed
+by the application code.
+
+The admin uses its own encrypted HttpOnly session cookie. Set `AUTH_SECRET` (at
+least 32 random characters) in the admin environment. Its API routes forward
+Cognito tokens server-side; tokens are never returned to admin browser code.
+Admin sessions last until access-token expiry, at most one hour, then require
+sign-in again. Login supports the existing Cognito MFA/password challenges.
 
 ## Client authentication
 
@@ -123,8 +244,8 @@ The Cognito subject is stored in the existing `authClientId` field (legacy SQL
 `auth0_client_id`). No migration is required. Duplicated existing organisation
 names or contacts return 409; no automatic membership is granted.
 
-Missing Cognito settings return 503 for authentication operations. Existing
-admin APIs and health remain available. Passwords and OTPs are never stored.
+Missing Cognito settings return 503 for authentication operations. Missing
+`ADMIN_EMAILS` disables admin access. Health remains available. Passwords and OTPs are never stored.
 
 ## Commands
 

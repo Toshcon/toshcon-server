@@ -22,6 +22,13 @@
       "when": 1796033521829,
       "tag": "0002_strange_blur",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796297362484,
+      "tag": "0003_organisation_workflows",
+      "breakpoints": true
     }
   ]
 }
