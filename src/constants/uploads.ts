@@ -1,4 +1,5 @@
 export const MAX_UPLOAD_SIZE = 2 * 1024 * 1024;
+export const MAX_PDF_UPLOAD_SIZE = 5 * 1024 * 1024;
 export const UPLOAD_URL_EXPIRY = 300;
 export const FILE_URL_EXPIRY = 900;
 

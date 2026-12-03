@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { after, afterEach, mock, test } from "node:test";
 import { getTableColumns } from "drizzle-orm";
-import { app } from "../src/app.js";
+import { adminFetch as fetch, createTestApp } from "./helpers/admin-api.js";
 import { closeDb, db, pool } from "../src/db/index.js";
 import { products, productMedia, productDocuments } from "../src/db/schema/index.js";
 
 const id = "00000000-0000-4000-8000-000000000001";
+const app = createTestApp();
 const timestamp = "2026-12-02T00:00:00.000Z";
 const product = { id, name: "Meter", slug: "meter", zId: "zoho-meter", unitPrice: "100.00", createdAt: timestamp, updatedAt: timestamp };
 const image = { id, productId: id, type: "image", link: `products/images/${id}.png`, name: "meter.png", altText: "Meter", sortOrder: 0, createdAt: timestamp };
