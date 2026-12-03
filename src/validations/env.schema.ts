@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 export const envSchema = z.object({
+  AWS_ACCESS_KEY: z.string().trim().min(1),
+  AWS_SECRET_ACCESS_KEY: z.string().trim().min(1),
+  AWS_BUCKET: z.string().trim().min(1),
+  AWS_REGION: z.string().trim().min(1),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   CLIENT_ORIGIN: z.string().url().refine((value) => /^https?:\/\//.test(value)).transform((value) => new URL(value).origin).default("http://localhost:3001"),
   COGNITO_REGION: z.string().trim().default("ap-south-1"),
