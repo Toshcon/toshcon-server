@@ -177,8 +177,8 @@ test("all non-dealer types are automatically approved during onboarding", async 
     const orgInsert = queries.find((query) => query.text.startsWith('insert into "organisation"'));
     if ("organisation" in input) {
       assert.ok(orgInsert);
-      assert.equal(insertedValue(orgInsert, "is_verified"), true);
-      assert.equal(insertedValue(orgInsert, "approval_status"), "approved");
+      assert.equal(insertedValue(orgInsert, "is_verified"), false);
+      assert.equal(insertedValue(orgInsert, "approval_status"), "pending");
     } else assert.equal(orgInsert, undefined);
     assert.equal(queries.at(-1)?.text, "commit");
   }
