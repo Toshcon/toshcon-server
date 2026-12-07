@@ -7,12 +7,18 @@ const imageKey = storageKeySchema.refine((key) => key.startsWith("products/image
 const documentKey = storageKeySchema.refine((key) => key.startsWith("products/documents/"), "Choose an uploaded document");
 const priceSchema = z.string().regex(/^\d{1,8}(\.\d{1,2})?$/, "Enter a valid amount with up to two decimal places");
 
+export const productSpecificationSchema = z.array(z.object({
+  key: z.string().trim().min(1, "Specification key is required").max(250),
+  value: z.string().trim().min(1, "Specification value is required").max(5000),
+})).max(100);
+
 export const productCreateSchema = z.object({
   zId: z.string().trim().min(1, "Zoho ID is required").max(250),
   name: z.string().trim().min(1).max(250),
   slug: z.string().trim().min(1).max(250).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
   sku: z.string().trim().max(250).nullable().transform((value) => value || null),
   description: z.string().max(50000).nullable().transform(sanitizeProductDescription),
+  specification: productSpecificationSchema.nullable().optional(),
   stockQuantity: z.number().int().min(0).max(2147483647),
   productCategoryId: z.uuid(),
   productTypeId: z.uuid(),
@@ -26,7 +32,7 @@ export const productCreateSchema = z.object({
   dealerPrice: priceSchema.nullable(),
 });
 
-export const productDetailsSchema = productCreateSchema.omit({ zId: true });
+export const productDetailsSchema = productCreateSchema.partial({ zId: true });
 
 const fileSchema = z.object({
   key: storageKeySchema,
