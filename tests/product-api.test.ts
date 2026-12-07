@@ -126,6 +126,57 @@ test("product read endpoints return only the requested section", async () => {
   });
 });
 
+test("product creation and editing save Zoho IDs and specifications, including removing all pairs", async () => {
+  const details = {
+    ...product, sku: null, description: null, stockQuantity: 5,
+    productCategoryId: id, productTypeId: id, bannerImage: null, isActive: true,
+    dealerPrice: null, gstRate: null, productGroup: null, productCode: null, hsnCode: null,
+  };
+  let specification: unknown = null;
+  let zId = product.zId;
+  queries.length = 0;
+  mock.method(pool, "query", async (query: { text: string }, values: unknown[] = []) => {
+    queries.push({ ...query, values });
+    if (query.text.includes('from "product_types"')) return { rows: [[id]] };
+    if (query.text.startsWith('insert into "products"') || query.text.startsWith('update "products"')) {
+      assert.match(query.text, /"z_id"/);
+      const zohoId = values.find((value) => typeof value === "string" && value.startsWith("zoho-"));
+      assert.equal(typeof zohoId, "string", "Zoho ID must reach the database write");
+      zId = zohoId as string;
+      assert.match(query.text, /"specification"/);
+      const json = values.find((value) => typeof value === "string" && value.startsWith("["));
+      assert.equal(typeof json, "string", "Specifications must reach the database write");
+      specification = JSON.parse(json as string);
+      return { rows: [[id]] };
+    }
+    if (query.text.includes('from "products"')) return { rows: [[...row(products, { ...details, zId, specification }), "Category", "Type"]] };
+    throw new Error("Unexpected specification query");
+  });
+  mock.method(db, "transaction", async (callback: (tx: typeof db) => Promise<unknown>) => callback(db));
+  await withApi(async (base) => {
+    for (const [method, path, pairs] of [
+      ["POST", "/products", [{ key: "Voltage", value: "230 V" }, { key: "Material", value: "Steel" }]],
+      ["PUT", `/products/${id}/details`, [{ key: "Voltage", value: "110 V" }]],
+      ["PUT", `/products/${id}/details`, []],
+    ] as const) {
+      const expectedZohoId = method === "POST" ? "zoho-created" : "zoho-updated";
+      const response = await fetch(base + path, {
+        method, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...details, zId: expectedZohoId, specification: pairs }),
+      });
+      assert.equal(response.status, method === "POST" ? 201 : 200);
+      const saved = await response.json();
+      assert.equal(saved.zId, expectedZohoId);
+      assert.deepEqual(saved.specification, pairs);
+      const reloaded = await fetch(`${base}/products/${id}`);
+      assert.equal(reloaded.status, 200);
+      const body = await reloaded.json();
+      assert.equal(body.zId, expectedZohoId);
+      assert.deepEqual(body.specification, pairs);
+    }
+  });
+});
+
 test("file saves persist S3 keys and touch only their own collection", async () => {
   mockDatabase();
   await withApi(async (base) => {

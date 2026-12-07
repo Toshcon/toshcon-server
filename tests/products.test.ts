@@ -11,6 +11,19 @@ const details = {
 };
 const file = { key: `products/images/${randomUUID()}.png`, name: "photo.png", displayName: "Photo", mimeType: "image/png" };
 
+test("create and edit accept specification pairs, removal, and older requests without specifications", () => {
+  const specification = [{ key: " Voltage ", value: " 230 V " }, { key: "Material", value: "Steel" }];
+  for (const [schema, input] of [[productCreateSchema, { ...details, zId: "zoho-item-123" }], [productDetailsSchema, details]] as const) {
+    assert.deepEqual(schema.parse({ ...input, specification }).specification, [{ key: "Voltage", value: "230 V" }, { key: "Material", value: "Steel" }]);
+    assert.deepEqual(schema.parse({ ...input, specification: [] }).specification, []);
+    assert.equal(schema.parse({ ...input, specification: null }).specification, null);
+    assert.equal(schema.parse(input).specification, undefined);
+    for (const invalid of [[{ key: " ", value: "230 V" }], [{ key: "Voltage", value: " " }], [{ key: "Voltage" }], { Voltage: "230 V" }, [{ key: "Voltage", value: 230 }]]) {
+      assert.equal(schema.safeParse({ ...input, specification: invalid }).success, false);
+    }
+  }
+});
+
 test("creation requires a Zoho ID and reuses product detail validation", () => {
   assert.equal(productCreateSchema.safeParse(details).success, false);
   assert.equal(productCreateSchema.safeParse({ ...details, zId: "   " }).success, false);
@@ -40,7 +53,10 @@ test("storage keys reject extensions outside their upload collection", () => {
   assert.equal(productDetailsSchema.safeParse({ ...details, bannerImage: `products/images/${randomUUID()}.pdf` }).success, false);
 });
 
-test("detail updates cannot overwrite the product Zoho ID", () => {
-  const parsed = productDetailsSchema.parse({ ...details, zId: "replacement-id" });
-  assert.equal("zId" in parsed, false);
+test("detail updates accept a valid Zoho ID and preserve older requests that omit it", () => {
+  assert.equal(productDetailsSchema.parse({ ...details, zId: " replacement-id " }).zId, "replacement-id");
+  assert.equal("zId" in productDetailsSchema.parse(details), false);
+  for (const zId of ["", "   ", "x".repeat(251), null]) {
+    assert.equal(productDetailsSchema.safeParse({ ...details, zId }).success, false);
+  }
 });
