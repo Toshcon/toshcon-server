@@ -123,6 +123,15 @@ function mockDatabase(options: { existing?: boolean; inactive?: boolean; failUse
   return queries;
 }
 
+function insertedValue(query: { text: string; values: unknown[] }, column: string) {
+  const match = query.text.match(/insert into "[^"]+" \(([^)]+)\) values \(([^)]+)\)/);
+  assert.ok(match, query.text);
+  const index = match[1]!.split(",").map((value) => value.trim().replaceAll('"', "")).indexOf(column);
+  assert.ok(index >= 0, column);
+  const parameter = match[2]!.split(",")[index]!.trim();
+  return parameter === "default" ? undefined : query.values[Number(parameter.slice(1)) - 1];
+}
+
 test("business onboarding saves organisation and trusted identity atomically without granting verification", async () => {
   const queries = mockDatabase();
   const result = await completeOnboarding(identity, onboardingSchema.parse({ userType: "dealer", organisation }));
@@ -135,6 +144,9 @@ test("business onboarding saves organisation and trusted identity atomically wit
   assert.ok(queries[userInsert]?.values.includes(identity.email));
   assert.ok(queries[userInsert]?.values.includes(orgId));
   assert.equal(result?.isAccountVerified, false);
+  assert.equal(insertedValue(queries[userInsert]!, "is_account_verified"), false);
+  assert.equal(insertedValue(queries[orgInsert]!, "is_verified"), false);
+  assert.equal(insertedValue(queries[orgInsert]!, "approval_status"), "pending");
   assert.equal(queries.at(-1)?.text, "commit");
 });
 
@@ -151,6 +163,24 @@ test("normal and Other onboarding do not create organisations", async () => {
     await completeOnboarding(identity, input);
     assert.ok(!queries.some((query) => query.text.startsWith('insert into "organisation"')));
     assert.ok(queries.some((query) => query.text.startsWith('insert into "users"')));
+  }
+});
+
+test("all non-dealer types are automatically approved during onboarding", async () => {
+  for (const input of [{ userType: "normal" }, { userType: "other", otherUserType: "Consultant" },
+    { userType: "oem", organisation }, { userType: "epc", organisation }] as const) {
+    mock.restoreAll();
+    const queries = mockDatabase();
+    await completeOnboarding(identity, input);
+    const userInsert = queries.find((query) => query.text.startsWith('insert into "users"'))!;
+    assert.equal(insertedValue(userInsert, "is_account_verified"), true, input.userType);
+    const orgInsert = queries.find((query) => query.text.startsWith('insert into "organisation"'));
+    if ("organisation" in input) {
+      assert.ok(orgInsert);
+      assert.equal(insertedValue(orgInsert, "is_verified"), true);
+      assert.equal(insertedValue(orgInsert, "approval_status"), "approved");
+    } else assert.equal(orgInsert, undefined);
+    assert.equal(queries.at(-1)?.text, "commit");
   }
 });
 

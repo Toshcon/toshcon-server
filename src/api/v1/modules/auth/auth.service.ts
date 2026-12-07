@@ -31,6 +31,8 @@ export async function completeOnboarding(identity: CognitoIdentity, input: Onboa
       if ("organisation" in input) {
         const [organisation] = await tx.insert(Organisation).values({
           ...input.organisation, gstNumber: input.organisation.gstNumber || null,
+          isVerified: input.userType !== "dealer",
+          approvalStatus: input.userType === "dealer" ? "pending" : "approved",
         }).returning({ id: Organisation.id });
         if (!organisation) throw new Error("Organisation was not created");
         organisationId = organisation.id;
@@ -40,7 +42,7 @@ export async function completeOnboarding(identity: CognitoIdentity, input: Onboa
         isEmailVerified: identity.emailVerified, userType: input.userType,
         otherUserType: input.userType === "other" ? input.otherUserType : null,
         organisationId, organisationRole: organisationId ? "admin" : null,
-        isAccountVerified: false,
+        isAccountVerified: input.userType !== "dealer",
       });
     });
   } catch (error) {
