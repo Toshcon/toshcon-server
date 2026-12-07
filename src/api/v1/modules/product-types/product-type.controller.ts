@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { HttpError } from "../../../../utils/http-error.js";
-import { productIdSchema, productTypeCreateSchema } from "../../../../validations/index.js";
-import { createProductType, getProductType, listProductTypes, updateProductType } from "./product-type.service.js";
+import { productIdSchema, productTypeCreateSchema, productTypeOrderSchema } from "../../../../validations/index.js";
+import { createProductType, getProductType, listProductTypes, reorderProductTypes, updateProductType } from "./product-type.service.js";
 
 export async function indexProductTypes(request: Request, response: Response) {
   const categoryId = request.query.categoryId;
@@ -29,4 +29,11 @@ export async function editProductType(request: Request, response: Response) {
   const input = productTypeCreateSchema.safeParse(request.body);
   if (!input.success) throw new HttpError(400, input.error.issues[0]?.message || "Check the product type details.");
   response.json(await updateProductType(id.data, input.data));
+}
+
+export async function updateProductTypeOrder(request: Request, response: Response) {
+  const input = productTypeOrderSchema.safeParse(request.body);
+  if (!input.success) throw new HttpError(400, input.error.issues[0]?.message || "Check the product type order.");
+  response.setHeader("Cache-Control", "no-store");
+  response.json(await reorderProductTypes(input.data));
 }

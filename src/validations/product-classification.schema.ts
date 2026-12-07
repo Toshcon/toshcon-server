@@ -15,5 +15,12 @@ export const productTypeCreateSchema = productCategoryCreateSchema.extend({
   productCategoryId: z.uuid("Choose a category"),
 });
 
+export const productTypeOrderSchema = z.object({
+  productCategoryId: z.uuid("Choose a category"),
+  orderedIds: z.array(z.uuid()).min(1).max(10000)
+    .refine((ids) => new Set(ids).size === ids.length, "Product types must not be repeated"),
+}).strict();
+
 export type ProductCategoryCreateInput = z.infer<typeof productCategoryCreateSchema>;
 export type ProductTypeCreateInput = z.infer<typeof productTypeCreateSchema>;
+export type ProductTypeOrderInput = z.infer<typeof productTypeOrderSchema>;
