@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { after, afterEach, mock, test } from "node:test";
-import { getTableColumns } from "drizzle-orm";
+import { getTableColumns, type Table } from "drizzle-orm";
 import { adminFetch as fetch, createTestApp } from "./helpers/admin-api.js";
 import { closeDb, db, pool } from "../src/db/index.js";
-import { products, productMedia, productDocuments } from "../src/db/schema/index.js";
+import { products, productMedia, productDocuments, productCategories, productTypes } from "../src/db/schema/index.js";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const app = createTestApp();
@@ -14,7 +14,7 @@ const image = { id, productId: id, type: "image", link: `products/images/${id}.p
 const document = { id, productId: id, link: `products/documents/${id}.pdf`, name: "Manual", mimeType: "application/pdf", sortOrder: 0, createdAt: timestamp };
 const queries: { text: string; values?: unknown[] }[] = [];
 
-function row(table: typeof products | typeof productMedia | typeof productDocuments, values: Record<string, unknown>) {
+function row(table: Table, values: Record<string, unknown>) {
   return Object.keys(getTableColumns(table)).map((key) => values[key] ?? null);
 }
 
@@ -45,6 +45,64 @@ async function withApi(run: (base: string) => Promise<void>) {
 
 afterEach(() => mock.restoreAll());
 after(() => closeDb());
+
+test("catalog reads return categories, all types per category, and matching product options", async () => {
+  const otherId = "00000000-0000-4000-8000-000000000002";
+  const secondTypeId = "00000000-0000-4000-8000-000000000003";
+  const classification = { description: null, bannerImage: null, sortOrder: 0, isActive: true, createdAt: timestamp, updatedAt: timestamp };
+  const categories = [
+    { ...classification, id, name: "Meters", slug: "meters" },
+    { ...classification, id: otherId, name: "Sensors", slug: "sensors" },
+  ];
+  const types = [
+    { ...classification, id, productCategoryId: id, name: "Digital meter", slug: "digital-meter" },
+    { ...classification, id: secondTypeId, productCategoryId: id, name: "Analog meter", slug: "analog-meter" },
+    { ...classification, id: otherId, productCategoryId: otherId, name: "Temperature sensor", slug: "temperature-sensor" },
+  ];
+  queries.length = 0;
+  mock.method(pool, "query", async (query: { text: string }, values: unknown[] = []) => {
+    queries.push({ ...query, values });
+    if (query.text.includes('from "product_categories"')) {
+      const selected = values.length ? categories.filter((category) => values.includes(category.id)) : categories;
+      return { rows: selected.map((category) => query.text.startsWith('select "id", "name" from') ? [category.id, category.name] : row(productCategories, category)) };
+    }
+    if (query.text.includes('from "product_types"')) {
+      const selected = query.text.includes('where "product_types"."product_category_id"') ? types.filter((type) => values.includes(type.productCategoryId))
+        : values.length ? types.filter((type) => values.includes(type.id)) : types;
+      return { rows: selected.map((type) => query.text.startsWith('select "id", "name", "product_category_id" from') ? [type.id, type.name, type.productCategoryId]
+        : query.text.includes("inner join") ? [...row(productTypes, type), categories.find((category) => category.id === type.productCategoryId)!.name] : row(productTypes, type)) };
+    }
+    if (query.text.includes('from "products"')) return { rows: [[...row(products, { ...product, productCategoryId: id, productTypeId: id }), "Meters", "Digital meter"]] };
+    throw new Error("Unexpected catalog query");
+  });
+  await withApi(async (base) => {
+    async function read(path: string) {
+      const response = await fetch(base + path);
+      assert.equal(response.status, 200, path);
+      assert.equal(response.headers.get("cache-control"), "no-store", path);
+      return response.json();
+    }
+    assert.equal((await read("/products"))[0].categoryName, "Meters");
+    assert.equal((await read("/product-categories")).length, 2);
+    assert.equal((await read(`/product-categories/${id}`)).id, id);
+    assert.equal((await read("/product-types")).length, 3);
+    assert.equal((await read(`/product-types/${secondTypeId}`)).name, "Analog meter");
+    const scoped = await read(`/product-types?categoryId=${id}`);
+    assert.deepEqual(scoped.map((type: { id: string }) => type.id), [id, secondTypeId]);
+    assert.ok(scoped.every((type: { productCategoryId: string }) => type.productCategoryId === id));
+    const other = await read(`/product-types?categoryId=${otherId}`);
+    assert.deepEqual(other.map((type: { id: string }) => type.id), [otherId]);
+    const options = await read("/products/options");
+    assert.deepEqual(options.categories, categories.map(({ id, name }) => ({ id, name })));
+    assert.deepEqual(options.types, types.map(({ id, name, productCategoryId }) => ({ id, name, productCategoryId })));
+
+    queries.length = 0;
+    for (const path of ["/products/invalid", "/product-categories/invalid", "/product-types/invalid", "/product-types?categoryId=invalid"]) {
+      assert.equal((await fetch(base + path)).status, 400, path);
+    }
+    assert.equal(queries.length, 0);
+  });
+});
 
 test("product read endpoints return only the requested section", async () => {
   mockDatabase();
@@ -112,7 +170,7 @@ test("category, type and file validation rejects invalid requests before databas
 test("route failures reach shared middleware with safe JSON responses", async () => {
   mock.method(pool, "query", async () => { throw new Error("private database details"); });
   await withApi(async (base) => {
-    for (const path of ["/products", "/product-categories", "/product-types"]) {
+    for (const path of ["/products", "/products/options", `/products/${id}`, `/products/${id}/images`, `/products/${id}/documents`, "/product-categories", `/product-categories/${id}`, "/product-types", `/product-types/${id}`, `/product-types?categoryId=${id}`]) {
       const response = await fetch(base + path);
       assert.equal(response.status, 500);
       const body = await response.json();

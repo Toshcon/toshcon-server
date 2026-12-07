@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { storageKeySchema } from "./upload.schema.js";
+import { sanitizeProductDescription } from "../utils/product-description.js";
 
 export const productIdSchema = z.uuid();
 const imageKey = storageKeySchema.refine((key) => key.startsWith("products/images/"), "Choose an uploaded image");
@@ -11,7 +12,7 @@ export const productCreateSchema = z.object({
   name: z.string().trim().min(1).max(250),
   slug: z.string().trim().min(1).max(250).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
   sku: z.string().trim().max(250).nullable().transform((value) => value || null),
-  description: z.string().max(50000).nullable(),
+  description: z.string().max(50000).nullable().transform(sanitizeProductDescription),
   stockQuantity: z.number().int().min(0).max(2147483647),
   productCategoryId: z.uuid(),
   productTypeId: z.uuid(),

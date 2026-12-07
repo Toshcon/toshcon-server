@@ -31,6 +31,7 @@
     "express-rate-limit": "^8.7.5",
     "multer": "^2.5.0",
     "pg": "^8.23.1",
+    "sanitize-html": "^2.18.2",
     "typescript": "^7.0.2",
     "zod": "^4.6.7"
   },
@@ -39,6 +40,7 @@
     "@types/multer": "^2.3.0",
     "@types/node": "^26.6.7",
     "@types/pg": "^8.23.1",
+    "@types/sanitize-html": "^2.16.2",
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15"
   }
