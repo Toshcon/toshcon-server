@@ -7,7 +7,7 @@ export const ids = { organisation: "00000000-0000-4000-8000-000000000001", manag
 export const managerIdentity = { sub: "owner-sub", email: "owner@example.com", name: "Owner", emailVerified: true };
 export const recipientIdentity = { sub: "recipient-sub", email: "recipient@example.com", name: "Recipient", emailVerified: true };
 const timestamp = new Date("2026-01-01T00:00:00Z");
-const person = { id: ids.manager, userType: "dealer" as const, otherUserType: null, name: "Owner", email: managerIdentity.email, mobileNumber: null,
+const person = { id: ids.manager, userType: "dealer" as "dealer" | "oem" | "epc", otherUserType: null, name: "Owner", email: managerIdentity.email, mobileNumber: null,
   isEmailVerified: true, isMobileNumberVerified: false, isAccountVerified: true, totalLoyaltyPoints: 0, isActive: true,
   organisationId: ids.organisation as string | null, organisationRole: "admin" as "admin" | "member" | null, authClientId: managerIdentity.sub, createdAt: timestamp, updatedAt: timestamp };
 const org = { id: ids.organisation, name: "Example organisation", gstNumber: "GST", email: "office@example.com", phone: null, address: null, city: null, state: null, pincode: null, country: null,

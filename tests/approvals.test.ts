@@ -156,6 +156,15 @@ test("user approval changes only account verification and can be returned to pen
   await assert.rejects(approveUser(userId, true), status(404));
 });
 
+test("manual account approval and return-to-pending are restricted to dealers", async () => {
+  for (const userType of ["normal", "oem", "epc", "other"]) {
+    mock.restoreAll();
+    const queries = database({ user: { userType, isAccountVerified: true } });
+    for (const approved of [true, false]) await assert.rejects(approveUser(userId, approved), status(409));
+    assert.ok(!queries.some((query) => query.text.startsWith('update "users"')));
+  }
+});
+
 test("organisation approval requires certificates for dealers and refuses stale review snapshots", async () => {
   let queries = database({ noCertificates: true });
   await assert.rejects(approveOrganisation(orgId, true, []), status(409));

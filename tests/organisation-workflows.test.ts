@@ -121,6 +121,28 @@ test("accepting as an existing unlinked user preserves identity and loyalty poin
   assert.equal(state.recipient?.totalLoyaltyPoints, 123);
 });
 
+test("OEM and EPC invitations auto-approve new members and existing normal accounts", async () => {
+  for (const userType of ["oem", "epc"] as const) {
+    for (const recipient of [false, true]) {
+      mock.restoreAll();
+      const { state, queries } = workflowDatabase({ invitation: true, recipient });
+      state.manager.userType = userType;
+      await acceptOrganisationInvitation(recipientIdentity, ids.invitation);
+      const query = queries.find((item) => item.text.startsWith(recipient ? 'update "users"' : 'insert into "users"'))!;
+      assert.ok(query);
+      if (recipient) {
+        assert.equal(state.recipient?.userType, userType);
+        assert.equal(state.recipient?.isAccountVerified, true);
+      } else {
+        const columns = query.text.match(/insert into "users" \(([^)]+)\) values \(([^)]+)\)/)!;
+        const index = columns[1]!.split(",").map((value) => value.trim().replaceAll('"', "")).indexOf("is_account_verified");
+        const parameter = columns[2]!.split(",")[index]!.trim();
+        assert.equal(query.values[Number(parameter.slice(1)) - 1], true);
+      }
+    }
+  }
+});
+
 test("invitations cannot be accepted by another email, unverified identity, or a user in another organisation", async () => {
   const { state } = workflowDatabase({ invitation: true, recipient: true });
   await assert.rejects(acceptOrganisationInvitation({ ...recipientIdentity, email: "attacker@example.com" }, ids.invitation), status(404));

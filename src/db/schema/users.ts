@@ -58,7 +58,7 @@ export const users = pgTable(
       .default(false)
       .notNull(),
 
-    // Reset verification when userType or otherUserTypeId changes.
+    // Non-dealers are approved automatically; dealers require manual account approval.
     isAccountVerified: boolean("is_account_verified").default(false).notNull(),
     totalLoyaltyPoints: integer("total_loyalty_points").default(0).notNull(),
     isActive: boolean("is_active").default(true).notNull(),

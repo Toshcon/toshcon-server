@@ -116,10 +116,10 @@ export async function acceptOrganisationInvitation(identity: CognitoIdentity, id
     let memberId = existing?.id;
     if (existing) {
       if (!existing.organisationId) await tx.update(users).set({ organisationId: organisation.id, organisationRole: "member", userType: inviter.userType,
-        otherUserType: null, isAccountVerified: existing.userType === inviter.userType && existing.isAccountVerified, updatedAt: new Date() }).where(eq(users.id, existing.id));
+        otherUserType: null, isAccountVerified: inviter.userType !== "dealer" || (existing.userType === inviter.userType && existing.isAccountVerified), updatedAt: new Date() }).where(eq(users.id, existing.id));
     } else {
       const [member] = await tx.insert(users).values({ authClientId: identity.sub, name: identity.name, email: identity.email.toLowerCase(), isEmailVerified: true,
-        userType: inviter.userType, organisationId: organisation.id, organisationRole: "member", isAccountVerified: false }).returning({ id: users.id });
+        userType: inviter.userType, organisationId: organisation.id, organisationRole: "member", isAccountVerified: inviter.userType !== "dealer" }).returning({ id: users.id });
       memberId = member!.id;
     }
     await tx.update(OrganisationInvite).set({ acceptedAt: new Date(), acceptedBy: memberId!, updatedAt: new Date() }).where(eq(OrganisationInvite.id, id));
