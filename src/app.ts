@@ -13,6 +13,7 @@ import { errorHandler } from "./middlewares/index.js";
 import { requireCognitoAuth } from "./middlewares/cognito-auth.js";
 import { requireAdmin } from "./middlewares/admin-auth.js";
 import { createMembershipRouter } from "./api/v1/modules/organisations/membership.route.js";
+import { enquiryRouter } from "./api/v1/modules/enquiries/enquiry.route.js";
 
 export function createApp({ authenticate = requireCognitoAuth, authorizeAdmin = requireAdmin }: {
   authenticate?: RequestHandler;
@@ -26,6 +27,7 @@ export function createApp({ authenticate = requireCognitoAuth, authorizeAdmin = 
   app.use("/api/v1/admin/health", authenticate, authorizeAdmin, healthRouter);
   app.use("/api/v1/uploads", createUploadRouter(authenticate, authorizeAdmin));
   app.use("/api/v1/products", authenticate, authorizeAdmin, productRouter);
+  app.use("/api/v1/enquiries", authenticate, authorizeAdmin, enquiryRouter);
   app.use("/api/v1/product-categories", authenticate, authorizeAdmin, productCategoryRouter);
   app.use("/api/v1/product-types", authenticate, authorizeAdmin, productTypeRouter);
   app.use("/api/v1/auth", authRouter);

@@ -8,6 +8,7 @@ import { adminHeaders, createTestApp } from "./helpers/admin-api.js";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const routes: [string, string, unknown?][] = [
+  ["GET", "/enquiries/analytics"],
   ["GET", "/admin/health"], ["GET", "/users"], ["PATCH", `/users/${id}/approval`, { approved: true }],
   ["GET", "/organisations"], ["GET", `/organisations/${id}/review`],
   ["PATCH", `/organisations/${id}/approval`, { approved: true, certificateIds: [] }],

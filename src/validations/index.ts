@@ -1,4 +1,6 @@
 export { envSchema } from "./env.schema.js";
+export { enquiryAnalyticsQuerySchema } from "./enquiry.schema.js";
+export type { EnquiryAnalyticsQuery } from "./enquiry.schema.js";
 export type { Env } from "./env.schema.js";
 export { organisationRejectionSchema, organisationInvitationSchema, mailMessageSchema } from "./organisation-workflow.schema.js";
 export { approvalIdSchema, userApprovalSchema, organisationApprovalSchema, gstStorageKeySchema, gstCertificateSchema } from "./approval.schema.js";

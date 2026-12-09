@@ -247,6 +247,45 @@ names or contacts return 409; no automatic membership is granted.
 Missing Cognito settings return 503 for authentication operations. Missing
 `ADMIN_EMAILS` disables admin access. Health remains available. Passwords and OTPs are never stored.
 
+## Enquiry dashboard analytics
+
+`GET /api/v1/enquiries/analytics` requires a verified Cognito access token from
+an allowlisted admin, like the other admin APIs. Responses use `Cache-Control:
+no-store`. This endpoint reads existing enquiries; it does not create enquiries
+or change their statuses.
+
+Example: `/api/v1/enquiries/analytics?from=2026-12-01&to=2026-12-09&interval=day`
+
+| Query | Meaning |
+| --- | --- |
+| `from`, `to` | Inclusive calendar dates in `YYYY-MM-DD`, using `Asia/Kolkata`. Maximum 366 days. `to` defaults to today; `from` defaults to 29 days before `to`. |
+| `interval` | `day` (default), `week`, or `month`. Weeks start on Monday. |
+| `productId` | Optional product UUID. |
+| `productCategoryId` | Optional product category UUID, matched through the product's current category. |
+| `limit` | Maximum top products, integer 1–50; default 10. Does not truncate category counts. |
+
+The response is `{ data: { filters, summary, byStatus, trend, topProducts,
+byCategory } }`. `summary` contains `total`, `productLinked`, and
+`withoutProductLink`. `byStatus` always contains all four statuses with numeric
+counts. `trend` contains `{ date, count }` buckets, including zero-count buckets.
+Weekly/monthly dates label the start of the calendar period; the first and last
+buckets only count enquiries within the requested date range. `topProducts`
+contains `{ productId, name, count }`; `byCategory` contains `{ categoryId,
+name, count }`. Empty results return zero counts and empty ranking arrays.
+
+All sections share the same date/product/category filters and one read-only,
+repeatable-read database snapshot. Filters combine with AND. Unknown UUIDs or
+product/category combinations without matching enquiries return empty results.
+Invalid queries return 400, missing/invalid authentication returns 401, and
+authenticated non-admins receive 403.
+
+`withoutProductLink` includes general enquiries and enquiries whose linked
+product was deleted; the current schema cannot distinguish these cases.
+Product/category breakdowns use current links and include inactive products.
+Statuses describe each enquiry's current state, not status changes during the
+period. Response time, sales conversion, and historical category attribution
+are unavailable without additional tracking. No migration is required.
+
 ## Commands
 
 Run these from `server/`:
