@@ -23,6 +23,12 @@ export async function getProduct(id: string, reader: Reader = db) {
   return row;
 }
 
+export async function getProductBySlug(slug: string) {
+  const [row] = await productQuery().where(eq(products.slug, slug));
+  if (!row) throw new HttpError(404, "Product not found.");
+  return row;
+}
+
 export async function getProductImages(id: string, reader: Reader = db) {
   await getProduct(id, reader);
   const images = await reader.select().from(productMedia)

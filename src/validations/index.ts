@@ -12,3 +12,5 @@ export { signUpSchema, confirmSignUpSchema, resendCodeSchema, onboardingSchema, 
 export type { SignUpInput, OnboardingInput } from "./auth.schema.js";
 export { loginSchema, challengeSchema, refreshSessionSchema, resetPasswordSchema } from "./auth.schema.js";
 export type { LoginInput } from "./auth.schema.js";
+export * from "./catalog.schema.js";
+export * from "./enquiry.schema.js";

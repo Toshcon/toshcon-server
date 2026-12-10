@@ -9,6 +9,7 @@ export * from "./user-notifications.js";
 export * from "./user-documents.js";
 export * from "./user-points-ledger.js";
 export * from "./enquiries.js";
+export * from "./enquiry-items.js";
 export * from "./newsletter-subscriptions.js";
 export * from "./blogs.js";
 export * from "./careers.js";
