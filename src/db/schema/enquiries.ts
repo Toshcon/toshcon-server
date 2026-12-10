@@ -1,4 +1,4 @@
-import { index, pgTable, text, uuid, varchar } from "drizzle-orm/pg-core";
+import { index, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { timestamps } from "./columns.js";
 import { enquiryStatusEnum } from "./enums.js";
 import { products } from "./products.js";
@@ -12,7 +12,7 @@ export const enquiries = pgTable(
     userId: uuid("user_id").references(() => users.id, {
       onDelete: "set null",
     }),
-    // multiple products so add enquires items.
+    // Legacy single-product link; new enquiries use enquiry_items.
     productId: uuid("product_id").references(() => products.id, {
       onDelete: "set null",
     }),

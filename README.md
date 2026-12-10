@@ -84,6 +84,49 @@ validated alongside `DATABASE_URL` before startup.
 `src/app.ts` configures middleware and routes; `src/index.ts` starts the listener.
 The health route and controller live in `src/api/v1/modules/health/`.
 
+## Product enquiry APIs
+
+- `POST /api/v1/enquiries` accepts an authenticated customer's `requestId` (UUID),
+  `subject`, `message`, optional `phone`, and `items` containing `productId` and
+  `quantity`. Each request supports 1–50 distinct products with quantities from
+  1 to 100,000. Inactive or missing products and inactive/incomplete users are
+  rejected. Customer identity and product snapshots come from the database.
+- `GET /api/v1/enquiries` requires the existing platform admin authorization.
+  It returns `{ data: [...] }` newest first, including contact details and all
+  product quantities. Legacy single-product enquiries are still supported.
+
+- `GET /api/v1/enquiries/analytics?days=30&interval=daily` uses the same admin
+  authorization and returns `{ data: { startDate, endDate, timezone, interval,
+  total, open, closed, overdue, trend, statuses, customerTypes, products, ageing } }`.
+  `days` accepts 30, 60, or 90 (default 30); `interval` accepts daily, weekly,
+  or monthly (default daily). Invalid filters return 400. Calendar dates use
+  `Asia/Kolkata`, weeks start Monday, and empty trend buckets are zero-filled.
+  All counts use enquiry creation dates in the selected inclusive period.
+  New/in-progress enquiries are open; resolved/closed are excluded from ageing.
+  Top products count distinct enquiries per product, including multi-product
+  snapshots and legacy links; quantities never inflate counts. Customer type
+  comes from the current linked user, with Unknown for guest/deleted accounts.
+  The database aggregates both breakdowns in one statement snapshot; contact
+  details and enquiry messages are not returned. Responses are not cached.
+  No additional migration is needed beyond the existing enquiry schema.
+
+`npx tsx tests/enquiry-analytics.integration.ts` verifies reporting SQL against
+temporary tables in a rolled-back transaction without modifying application
+records or applying migrations.
+
+The enquiry and all items save in one transaction. The request UUID prevents
+duplicate records when checkout retries. Item names, SKUs and category/type
+names are retained after catalog edits or product deletion.
+
+Migration `0005_enquiry_items` adds only the `enquiry_items` table, its foreign
+keys and index. Run `npm run db:migrate` against the intended database before
+using these APIs. Existing enquiry rows are preserved.
+
+`npx tsx tests/enquiries.integration.ts` checks the generated migration (when
+needed), real multi-product persistence, retries and snapshot retention inside
+one rollback-only transaction. Test records and any test DDL are rolled back.
+`npm test` uses mocked database access and does not apply migrations.
+
 ## User and organisation APIs
 
 - `GET /api/v1/users` returns `{ data: [...] }` from `users` with a left-joined
