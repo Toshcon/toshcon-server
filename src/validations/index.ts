@@ -14,3 +14,4 @@ export { loginSchema, challengeSchema, refreshSessionSchema, resetPasswordSchema
 export type { LoginInput } from "./auth.schema.js";
 export * from "./catalog.schema.js";
 export * from "./enquiry.schema.js";
+export * from "./career.schema.js";

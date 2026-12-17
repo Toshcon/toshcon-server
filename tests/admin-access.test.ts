@@ -18,6 +18,9 @@ const routes: [string, string, unknown?][] = [
   ...(["details", "images", "documents"] as const).map((section): [string, string, unknown] => ["PUT", `/products/${id}/${section}`, {}]),
   ["GET", `/products/${id}/images`], ["GET", `/products/${id}/documents`],
   ["PUT", "/product-types/order", { productCategoryId: id, orderedIds: [id] }],
+  ["GET", "/careers"], ["POST", "/careers", {}], ["PUT", `/careers/${id}`, {}],
+  ["GET", "/applications"], ["PATCH", `/applications/${id}/status`, { status: "hired" }],
+  ["GET", `/applications/${id}/file`],
   ...["product-categories", "product-types"].flatMap((resource): [string, string, unknown?][] => [
     ["GET", `/${resource}`], ["POST", `/${resource}`, {}], ["GET", `/${resource}/${id}`], ["PUT", `/${resource}/${id}`, {}],
   ]),

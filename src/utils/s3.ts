@@ -34,6 +34,10 @@ export function getFileMetadata(key: string) {
   return s3.send(new HeadObjectCommand({ Bucket: env.AWS_BUCKET, Key: key }));
 }
 
-export function getFileUrl(key: string) {
-  return getSignedUrl(s3, new GetObjectCommand({ Bucket: env.AWS_BUCKET, Key: key }), { expiresIn: FILE_URL_EXPIRY });
+export function getFileUrl(key: string, options?: { disposition: "inline" | "attachment" }) {
+  return getSignedUrl(s3, new GetObjectCommand({
+    Bucket: env.AWS_BUCKET,
+    Key: key,
+    ...(options ? { ResponseContentDisposition: options.disposition } : {}),
+  }), { expiresIn: FILE_URL_EXPIRY });
 }

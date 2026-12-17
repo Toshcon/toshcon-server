@@ -26,6 +26,18 @@ export const errorHandler: ErrorRequestHandler = (error, request, response, next
 
   const resource = request.originalUrl.split("?")[0]?.split("/")[3];
   const code = error?.cause?.code || error?.code;
+  if (resource === "careers" || resource === "applications") {
+    if (resource === "careers" && code === "23505") {
+      const constraint = error?.cause?.constraint || error?.constraint;
+      const field = constraint === "careers_slug_idx" ? "slug" : "Job ID";
+      response.status(409).json({ message: `This ${field} is already in use.` });
+      return;
+    }
+    response.status(500).json({ message: resource === "careers"
+      ? "Could not complete the job posting request. Please try again."
+      : "Could not complete the application request. Please try again." });
+    return;
+  }
   if (resource === "products") {
     if (code === "23505") {
       response.status(409).json({ message: "A product already uses this Zoho ID, SKU, or slug." });
