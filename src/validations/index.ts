@@ -6,6 +6,7 @@ export { uploadKindSchema, uploadRequestSchema, storageKeySchema, getUploadType 
 export type { UploadKind } from "./upload.schema.js";
 export { productIdSchema, productCreateSchema, productDetailsSchema, productImagesSchema, productDocumentsSchema } from "./product.schema.js";
 export type { ProductCreateInput, ProductDetailsInput, ProductFilesInput } from "./product.schema.js";
+export { productSeoSchema, type ProductSeoInput } from "./product.schema.js";
 export { productCategoryCreateSchema, productTypeCreateSchema, productTypeOrderSchema } from "./product-classification.schema.js";
 export type { ProductCategoryCreateInput, ProductTypeCreateInput, ProductTypeOrderInput } from "./product-classification.schema.js";
 export { signUpSchema, confirmSignUpSchema, resendCodeSchema, onboardingSchema, organisationInputSchema } from "./auth.schema.js";

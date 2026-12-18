@@ -46,6 +46,40 @@ async function withApi(run: (base: string) => Promise<void>) {
 afterEach(() => mock.restoreAll());
 after(() => closeDb());
 
+test("saves SEO to the product columns and reads it back through product details", async () => {
+  const schema = { "@type": "Product", name: "Meter" };
+  const seo = { metaTitle: "Meter", metaDescription: "Digital meter", keywords: "meter", metaTags: "", metaSchema: JSON.stringify(schema) };
+  let stored: Record<string, unknown> = {};
+  mock.method(pool, "query", async (query: { text: string }, values: unknown[] = []) => {
+    if (query.text.startsWith('update "products"')) {
+      const fields = query.text.match(/"\w+" = \$\d+/g) ?? [];
+      assert.deepEqual(fields.map((field) => field.split(" ")[0]), [
+        '"meta_title"', '"meta_description"', '"keywords"', '"meta_tags"', '"meta_schema"', '"updated_at"', '"id"',
+      ]);
+      assert.equal(values.at(-1), id);
+      const [metaTitle, metaDescription, keywords, metaTags, metaSchema] = values;
+      stored = { metaTitle, metaDescription, keywords, metaTags, metaSchema: JSON.parse(String(metaSchema)) };
+      return { rows: [[timestamp]] };
+    }
+    return { rows: [[...row(products, { ...product, ...stored }), "Category", "Type"]] };
+  });
+  await withApi(async (base) => {
+    const url = `${base}/products/${id}`;
+    const save = (metaSchema: string) => fetch(`${url}/seo`, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...seo, metaSchema }),
+    });
+    assert.equal((await save("{")).status, 400);
+    assert.deepEqual(stored, {});
+    assert.equal((await save(seo.metaSchema)).status, 200);
+    const loaded = await (await fetch(url)).json();
+    assert.equal(loaded.metaTitle, seo.metaTitle);
+    assert.equal(loaded.metaDescription, seo.metaDescription);
+    assert.equal(loaded.keywords, seo.keywords);
+    assert.equal(loaded.metaTags, seo.metaTags);
+    assert.deepEqual(loaded.metaSchema, schema);
+  });
+});
+
 test("catalog reads return categories, all types per category, and matching product options", async () => {
   const otherId = "00000000-0000-4000-8000-000000000002";
   const secondTypeId = "00000000-0000-4000-8000-000000000003";
