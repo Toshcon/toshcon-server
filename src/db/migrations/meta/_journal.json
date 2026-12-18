@@ -47,8 +47,36 @@
     {
       "idx": 6,
       "version": "7",
-      "when": 1797570603659,
-      "tag": "0006_outgoing_the_enforcers",
+      "when": 1797501326749,
+      "tag": "0006_steep_madame_masque",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797503690160,
+      "tag": "0007_career_referral_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797574873555,
+      "tag": "0008_preserve_applications_on_job_delete",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797578083463,
+      "tag": "0009_application_job_snapshots",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797584013064,
+      "tag": "0010_product_youtube_url",
       "breakpoints": true
     }
   ]

@@ -13,7 +13,7 @@ export const careers = pgTable(
   "careers",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    jobId: text("slug").notNull(),
+    jobId: text("job_id").notNull(),
     title: text("title").notNull(),
     slug: text("slug").notNull(),
     department: text("department"),
@@ -22,8 +22,7 @@ export const careers = pgTable(
     description: text("description").notNull(),
     requirements: text("requirements"),
     experience: text("experience"),
-    applicationEmail: text("application_email"),
-    applicationLink: text("application_link"),
+    linkedinUrl: text("linkedin_url"),
     isActive: boolean("is_active").default(true).notNull(),
     closesAt: timestamp("closes_at", { withTimezone: true }),
     ...timestamps(),
@@ -32,7 +31,7 @@ export const careers = pgTable(
     uniqueIndex("careers_slug_idx").on(table.slug),
     index("careers_active_created_at_idx").on(table.isActive, table.createdAt),
     index("careers_department_idx").on(table.department),
-    index("careers_job_idx").on(table.jobId),
+    uniqueIndex("careers_job_idx").on(table.jobId),
   ],
 );
 
