@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { HttpError } from "../../../../utils/http-error.js";
-import { productCreateSchema, productDetailsSchema, productDocumentsSchema, productIdSchema, productImagesSchema } from "../../../../validations/index.js";
-import { createProduct, getProduct, getProductImages, getProductDocuments, getProductOptions, listProducts, saveDetails, saveImages, saveDocuments } from "./product.service.js";
+import { productCreateSchema, productDetailsSchema, productDocumentsSchema, productIdSchema, productImagesSchema, productSeoSchema } from "../../../../validations/index.js";
+import { createProduct, getProduct, getProductImages, getProductDocuments, getProductOptions, listProducts, saveDetails, saveImages, saveDocuments, saveSeo } from "./product.service.js";
 
 function idFrom(request: Request) {
   const result = productIdSchema.safeParse(request.params.id);
@@ -31,6 +31,13 @@ export async function updateDetails(request: Request, response: Response) {
   const input = productDetailsSchema.safeParse(request.body);
   if (!input.success) throw new HttpError(400, input.error.issues[0]?.message || "Check the product details.");
   response.json(await saveDetails(id, input.data));
+}
+
+export async function updateSeo(request: Request, response: Response) {
+  const id = idFrom(request);
+  const input = productSeoSchema.safeParse(request.body);
+  if (!input.success) throw new HttpError(400, input.error.issues[0]?.message || "Check the product SEO fields.");
+  response.json(await saveSeo(id, input.data));
 }
 export async function showProductImages(request: Request, response: Response) {
   response.setHeader("Cache-Control", "no-store");

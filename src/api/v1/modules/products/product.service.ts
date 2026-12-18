@@ -2,7 +2,7 @@ import { and, asc, desc, eq, getTableColumns } from "drizzle-orm";
 import { HttpError } from "../../../../utils/http-error.js";
 import { db } from "../../../../db/index.js";
 import { products, productCategories, productTypes, productMedia, productDocuments } from "../../../../db/schema/index.js";
-import { getUploadType, type ProductCreateInput, type ProductDetailsInput, type ProductFilesInput } from "../../../../validations/index.js";
+import { getUploadType, type ProductCreateInput, type ProductDetailsInput, type ProductFilesInput, type ProductSeoInput } from "../../../../validations/index.js";
 
 type Reader = Pick<typeof db, "select">;
 function productQuery(reader: Reader = db) {
@@ -60,6 +60,13 @@ export async function saveDetails(id: string, input: ProductDetailsInput) {
     if (!updated) throw new HttpError(404, "Product not found.");
     return getProduct(id, tx);
   });
+}
+
+export async function saveSeo(id: string, input: ProductSeoInput) {
+  const [updated] = await db.update(products).set(input).where(eq(products.id, id))
+    .returning({ updatedAt: products.updatedAt });
+  if (!updated) throw new HttpError(404, "Product not found.");
+  return updated;
 }
 
 export async function createProduct(input: ProductCreateInput) {

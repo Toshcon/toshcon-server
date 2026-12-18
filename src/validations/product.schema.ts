@@ -61,6 +61,25 @@ export const productCreateSchema = z.object({
 
 export const productDetailsSchema = productCreateSchema.partial({ zId: true });
 
+export const productSeoSchema = z.strictObject({
+  metaTitle: z.string(),
+  metaDescription: z.string(),
+  keywords: z.string(),
+  metaTags: z.string(),
+  metaSchema: z.string().transform((value, context) => {
+    if (!value.trim()) return null;
+    try {
+      const schema: unknown = JSON.parse(value);
+      if (schema !== null && typeof schema === "object") return schema;
+    } catch {
+      // Report invalid JSON as a field error.
+    }
+    context.addIssue({ code: "custom", message: "Meta schema must be a valid JSON object or array." });
+    return z.NEVER;
+  }),
+});
+export type ProductSeoInput = z.infer<typeof productSeoSchema>;
+
 const fileSchema = z.object({
   key: storageKeySchema,
   name: z.string().trim().min(1).max(500),
