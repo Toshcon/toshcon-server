@@ -8,8 +8,10 @@ export const jobApplications = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     jobId: uuid("job_id")
-      .notNull()
-      .references(() => careers.id, { onDelete: "restrict" }),
+      .references(() => careers.id, { onDelete: "set null" }),
+    jobTitle: text("job_title"),
+    jobReference: text("job_reference"),
+    jobSlug: text("job_slug"),
     name: text("name").notNull(),
     mobile: text("mobile").notNull(),
     email: text("email").notNull(),

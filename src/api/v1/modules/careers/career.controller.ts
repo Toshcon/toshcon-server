@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { HttpError } from "../../../../utils/http-error.js";
 import { applicationStatusSchema, careerIdSchema, careerInputSchema } from "../../../../validations/index.js";
-import { getApplicationResume, listApplications, listCareers, saveCareer, updateApplicationStatus } from "./career.service.js";
+import { deleteCareer, getApplicationResume, listApplications, listCareers, listOpenCareers, saveCareer, updateApplicationStatus } from "./career.service.js";
 
 function parseId(request: Request) {
   const id = careerIdSchema.safeParse(request.params.id);
@@ -14,12 +14,21 @@ export async function indexCareers(_request: Request, response: Response) {
   response.json(await listCareers());
 }
 
+export async function indexOpenCareers(_request: Request, response: Response) {
+  response.setHeader("Cache-Control", "no-store");
+  response.json(await listOpenCareers());
+}
+
 export async function storeCareer(request: Request, response: Response) {
   await writeCareer(request, response);
 }
 
 export async function editCareer(request: Request, response: Response) {
   await writeCareer(request, response, parseId(request));
+}
+
+export async function destroyCareer(request: Request, response: Response) {
+  response.json(await deleteCareer(parseId(request)));
 }
 
 async function writeCareer(request: Request, response: Response, id?: string) {

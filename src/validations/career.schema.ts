@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sanitizeRichText } from "../utils/rich-text.js";
 import { jobApplicationStatusEnum } from "../db/schema/enums.js";
 
 const optionalText = (max: number) => z.string().trim().max(max).nullable();
@@ -15,7 +16,10 @@ export const careerInputSchema = z.object({
   location: z.string().trim().min(1, "Location is required.").max(250),
   employmentType: z.enum(["full_time", "part_time", "contract", "internship"]),
   experience: optionalText(250),
-  description: z.string().trim().min(1, "Description is required.").max(50000),
+  description: z.string().trim().min(1, "Description is required.").max(50000)
+    .transform((value) => sanitizeRichText(value, { allowImages: false }) ?? "")
+    .refine((value) => value.replace(/<[^>]*>/g, "").replace(/&(?:nbsp|#160|#xA0);/gi, " ").trim().length > 0,
+      "Description is required."),
   requirements: optionalText(50000),
   linkedinUrl: z.url("Enter a valid LinkedIn URL.").max(2000).refine((value) => {
     if (!URL.canParse(value)) return false;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { after, afterEach, mock, test } from "node:test";
 import { getTableColumns, type Table } from "drizzle-orm";
-import { closeDb, pool } from "../src/db/index.js";
+import { closeDb, db, pool } from "../src/db/index.js";
 import { careers, jobApplications } from "../src/db/schema/index.js";
 import { adminFetch, createTestApp } from "./helpers/admin-api.js";
 
@@ -90,8 +90,8 @@ test("applications include job details, persist status, and resolve stored resum
       status = "shortlisted";
       return { rows: [row(jobApplications, { ...application, status })] };
     }
-    if (query.text.includes('inner join "careers"')) {
-      return { rows: [[...row(jobApplications, { ...application, status }), career.title, career.slug, career.jobId]] };
+    if (query.text.includes('left join "careers"')) {
+      return { rows: [row(jobApplications, { ...application, status, jobTitle: career.title, jobSlug: career.slug, jobReference: career.jobId })] };
     }
     assert.ok(values.includes(id));
     return { rows: [[application.resumeKey]] };
@@ -133,6 +133,7 @@ test("invalid jobs, statuses and IDs are rejected before database access", async
     assert.equal((await write(base, `/applications/${id}/status`, "PATCH", { status: "hired", name: "Changed" })).status, 400);
     assert.equal((await write(base, "/careers/invalid", "PUT", input)).status, 400);
     assert.equal((await adminFetch(base + "/applications/invalid/file")).status, 400);
+    assert.equal((await adminFetch(base + "/careers/invalid", { method: "DELETE" })).status, 400);
   });
   assert.equal(calls, 0);
 });
@@ -158,19 +159,74 @@ test("duplicate Job IDs return a conflict, and missing applications return 404",
 });
 
 test("all career and application endpoints hide unexpected database failures", async () => {
+  mock.method(db, "transaction", async (callback: (tx: typeof db) => Promise<unknown>) => callback(db));
   mock.method(pool, "query", async () => { throw new Error("private connection details"); });
   await withApi(async (base) => {
     for (const [path, method, body] of [
       ["/careers", "GET", undefined], ["/careers", "POST", input],
-      [`/careers/${id}`, "PUT", input], ["/applications", "GET", undefined],
+      [`/careers/${id}`, "PUT", input], [`/careers/${id}`, "DELETE", undefined], ["/applications", "GET", undefined],
       [`/applications/${id}/status`, "PATCH", { status: "shortlisted" }],
       [`/applications/${id}/file`, "GET", undefined],
     ] as const) {
-      const response = body === undefined ? await adminFetch(base + path) : await write(base, path, method, body);
+      const response = body === undefined ? await adminFetch(base + path, { method }) : await write(base, path, method, body);
       assert.equal(response.status, 500);
       const result = await response.json();
       assert.equal(typeof result.message, "string");
       assert.doesNotMatch(result.message, /private|connection/);
     }
   });
+});
+
+
+test("job deletion removes only the career without rewriting application snapshots", async () => {
+  const queries: string[] = [];
+  mock.method(pool, "query", async (query: { text: string }, values: unknown[] = []) => {
+    queries.push(query.text);
+    assert.ok(values.includes(id));
+    return { rows: [[id]] };
+  });
+  await withApi(async (base) => {
+    const response = await adminFetch(base + `/careers/${id}`, { method: "DELETE" });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { id });
+  });
+  assert.equal(queries.length, 1);
+  assert.match(queries[0]!, /^delete from "careers"/);
+  assert.ok(queries.every((query) => !query.includes('"job_applications"')));
+});
+
+test("deleting a missing job returns 404 without modifying applications", async () => {
+  mock.method(db, "transaction", async (callback: (tx: typeof db) => Promise<unknown>) => callback(db));
+  let queries = 0;
+  mock.method(pool, "query", async () => { queries++; return { rows: [] }; });
+  await withApi(async (base) => {
+    assert.equal((await adminFetch(base + `/careers/${id}`, { method: "DELETE" })).status, 404);
+  });
+  assert.equal(queries, 1);
+});
+
+test("customer job listings are authenticated, read-only and filter active jobs before their closing date", async () => {
+  let queries = 0;
+  mock.method(pool, "query", async (query: { text: string }, values: unknown[] = []) => {
+    queries++;
+    assert.match(query.text, /"is_active" = \$/);
+    assert.ok(values.includes(true));
+    assert.match(query.text, /"closes_at" is null/);
+    assert.match(query.text, /"closes_at" > now\(\)/);
+    return { rows: [row(careers, { ...career, description: '<p onclick="bad()">Real job</p><script>bad()</script>' })] };
+  });
+  await withApi(async (base) => {
+    const response = await fetch(base + "/catalog/careers", { headers: { Authorization: "Bearer test-user-token" } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const [job] = await response.json();
+    assert.equal(job.id, id);
+    assert.equal(job.jobId, career.jobId);
+    assert.equal(job.title, career.title);
+    assert.equal(job.description, "<p>Real job</p>");
+    assert.equal((await fetch(base + "/catalog/careers")).status, 401);
+    assert.equal((await fetch(base + "/careers", { headers: { Authorization: "Bearer test-user-token" } })).status, 403);
+    assert.equal((await fetch(base + "/catalog/careers", { method: "POST", headers: { Authorization: "Bearer test-user-token" } })).status, 404);
+  });
+  assert.equal(queries, 1);
 });

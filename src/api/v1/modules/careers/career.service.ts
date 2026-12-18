@@ -1,12 +1,21 @@
-import { desc, eq, getTableColumns } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "../../../../db/index.js";
 import { careers, jobApplications, type JobApplication } from "../../../../db/schema/index.js";
+import { sanitizeRichText } from "../../../../utils/rich-text.js";
 import { HttpError } from "../../../../utils/http-error.js";
 import { getFileUrl } from "../../../../utils/s3.js";
 import type { CareerInput } from "../../../../validations/index.js";
 
-export function listCareers() {
-  return db.select().from(careers).orderBy(desc(careers.createdAt), desc(careers.id));
+export async function listCareers() {
+  const jobs = await db.select().from(careers).orderBy(desc(careers.createdAt), desc(careers.id));
+  return jobs.map((job) => ({ ...job, description: sanitizeRichText(job.description, { allowImages: false }) ?? "" }));
+}
+
+export async function listOpenCareers() {
+  const jobs = await db.select().from(careers)
+    .where(and(eq(careers.isActive, true), or(isNull(careers.closesAt), gt(careers.closesAt, sql`now()`))))
+    .orderBy(desc(careers.createdAt), desc(careers.id));
+  return jobs.map((job) => ({ ...job, description: sanitizeRichText(job.description, { allowImages: false }) ?? "" }));
 }
 
 export async function saveCareer(input: CareerInput, id?: string) {
@@ -19,15 +28,21 @@ export async function saveCareer(input: CareerInput, id?: string) {
 
 const applicationColumns = {
   ...getTableColumns(jobApplications),
-  jobTitle: careers.title,
-  jobSlug: careers.slug,
-  jobReference: careers.jobId,
+  jobTitle: sql<string>`coalesce(${jobApplications.jobTitle}, ${careers.title}, 'Deleted job posting')`,
+  jobSlug: sql<string>`coalesce(${jobApplications.jobSlug}, ${careers.slug}, '')`,
+  jobReference: sql<string>`coalesce(${jobApplications.jobReference}, ${careers.jobId}, '')`,
 };
 
 export function listApplications() {
   return db.select(applicationColumns).from(jobApplications)
-    .innerJoin(careers, eq(jobApplications.jobId, careers.id))
+    .leftJoin(careers, eq(jobApplications.jobId, careers.id))
     .orderBy(desc(jobApplications.createdAt), desc(jobApplications.id));
+}
+
+export async function deleteCareer(id: string) {
+  const [job] = await db.delete(careers).where(eq(careers.id, id)).returning({ id: careers.id });
+  if (!job) throw new HttpError(404, "Job posting not found.");
+  return job;
 }
 
 export async function updateApplicationStatus(id: string, status: JobApplication["status"]) {

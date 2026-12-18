@@ -1,11 +1,11 @@
 import sanitizeHtml from "sanitize-html";
 import { getProduct, getProductBySlug, getProductDocuments, getProductImages, listProducts } from "../products/product.service.js";
-import { sanitizeProductDescription } from "../../../../utils/product-description.js";
+import { sanitizeRichText } from "../../../../utils/rich-text.js";
 import { HttpError } from "../../../../utils/http-error.js";
 import { getFileUrl } from "../../../../utils/s3.js";
 
 function catalogProduct(product: Awaited<ReturnType<typeof getProduct>>) {
-  const description = sanitizeProductDescription(product.description);
+  const description = sanitizeRichText(product.description);
   return {
     ...product,
     description: description?.replaceAll("/api/admin/uploads/file?", `/api/catalog/products/${product.id}/file?`) ?? null,
@@ -27,7 +27,7 @@ export async function getCatalogProduct(slug: string) {
 
 export async function getCatalogFileUrl(id: string, key: string) {
   const product = await getProduct(id);
-  const description = sanitizeProductDescription(product.description) ?? "";
+  const description = sanitizeRichText(product.description) ?? "";
   const descriptionKeys = [...description.matchAll(/data-storage-key="([^"]+)"/g)].map((match) => match[1]);
   let attached = product.bannerImage === key || descriptionKeys.includes(key);
   if (!attached) {
