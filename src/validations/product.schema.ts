@@ -61,13 +61,15 @@ export const productCreateSchema = z.object({
 
 export const productDetailsSchema = productCreateSchema.partial({ zId: true });
 
+const nullableSeoText = z.string().nullable().transform((value) => value?.trim() ? value : null);
+
 export const productSeoSchema = z.strictObject({
-  metaTitle: z.string(),
-  metaDescription: z.string(),
-  keywords: z.string(),
-  metaTags: z.string(),
-  metaSchema: z.string().transform((value, context) => {
-    if (!value.trim()) return null;
+  metaTitle: nullableSeoText,
+  metaDescription: nullableSeoText,
+  keywords: nullableSeoText,
+  metaTags: nullableSeoText,
+  metaSchema: z.string().nullable().transform((value, context) => {
+    if (!value?.trim()) return null;
     try {
       const schema: unknown = JSON.parse(value);
       if (schema !== null && typeof schema === "object") return schema;
