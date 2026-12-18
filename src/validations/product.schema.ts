@@ -6,6 +6,32 @@ export const productIdSchema = z.uuid();
 const imageKey = storageKeySchema.refine((key) => key.startsWith("products/images/"), "Choose an uploaded image");
 const documentKey = storageKeySchema.refine((key) => key.startsWith("products/documents/"), "Choose an uploaded document");
 const priceSchema = z.string().regex(/^\d{1,8}(\.\d{1,2})?$/, "Enter a valid amount with up to two decimal places");
+const YOUTUBE_HOSTS = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "youtu.be",
+  "www.youtu.be",
+  "youtube-nocookie.com",
+  "www.youtube-nocookie.com",
+]);
+
+function isValidYoutubeUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:") && YOUTUBE_HOSTS.has(url.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+const youtubeUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .nullable()
+  .transform((value) => value || null)
+  .refine((value) => value === null || isValidYoutubeUrl(value), "Enter a valid YouTube video URL");
 
 export const productSpecificationSchema = z.array(z.object({
   key: z.string().trim().min(1, "Specification key is required").max(250),
@@ -23,6 +49,7 @@ export const productCreateSchema = z.object({
   productCategoryId: z.uuid(),
   productTypeId: z.uuid(),
   bannerImage: imageKey.nullable(),
+  youtubeUrl: youtubeUrlSchema.optional(),
   isActive: z.boolean(),
   productGroup: z.string().trim().max(250).nullable(),
   productCode: z.string().trim().max(250).nullable(),

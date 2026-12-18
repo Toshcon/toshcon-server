@@ -43,6 +43,13 @@
       "when": 1796722019200,
       "tag": "0005_enquiry_items",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797570603659,
+      "tag": "0006_outgoing_the_enforcers",
+      "breakpoints": true
     }
   ]
 }
