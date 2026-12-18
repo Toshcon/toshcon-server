@@ -48,7 +48,7 @@ after(() => closeDb());
 
 test("saves SEO to the product columns and reads it back through product details", async () => {
   const schema = { "@type": "Product", name: "Meter" };
-  const seo = { metaTitle: "Meter", metaDescription: "Digital meter", keywords: "meter", metaTags: "", metaSchema: JSON.stringify(schema) };
+  const seo = { metaTitle: "Meter", metaDescription: "Digital meter", keywords: "meter", metaTags: " ", metaSchema: JSON.stringify(schema) };
   let stored: Record<string, unknown> = {};
   mock.method(pool, "query", async (query: { text: string }, values: unknown[] = []) => {
     if (query.text.startsWith('update "products"')) {
@@ -75,8 +75,15 @@ test("saves SEO to the product columns and reads it back through product details
     assert.equal(loaded.metaTitle, seo.metaTitle);
     assert.equal(loaded.metaDescription, seo.metaDescription);
     assert.equal(loaded.keywords, seo.keywords);
-    assert.equal(loaded.metaTags, seo.metaTags);
+    assert.equal(loaded.metaTags, null);
     assert.deepEqual(loaded.metaSchema, schema);
+    const cleared = await fetch(`${url}/seo`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ metaTitle: "", metaDescription: null, keywords: "", metaTags: null, metaSchema: null }),
+    });
+    assert.equal(cleared.status, 200);
+    assert.deepEqual(stored, { metaTitle: null, metaDescription: null, keywords: null, metaTags: null, metaSchema: null });
   });
 });
 
