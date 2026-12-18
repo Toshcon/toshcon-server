@@ -133,6 +133,7 @@ test("product creation and editing save Zoho IDs and specifications, including r
     dealerPrice: null, gstRate: null, productGroup: null, productCode: null, hsnCode: null,
   };
   let specification: unknown = null;
+  let youtubeUrl: string | null = null;
   let zId = product.zId;
   queries.length = 0;
   mock.method(pool, "query", async (query: { text: string }, values: unknown[] = []) => {
@@ -147,32 +148,37 @@ test("product creation and editing save Zoho IDs and specifications, including r
       const json = values.find((value) => typeof value === "string" && value.startsWith("["));
       assert.equal(typeof json, "string", "Specifications must reach the database write");
       specification = JSON.parse(json as string);
+      assert.match(query.text, /"youtube_url"/);
+      const videoUrl = values.find((value) => typeof value === "string" && value.includes("youtu"));
+      youtubeUrl = (videoUrl as string | undefined) ?? null;
       return { rows: [[id]] };
     }
-    if (query.text.includes('from "products"')) return { rows: [[...row(products, { ...details, zId, specification }), "Category", "Type"]] };
+    if (query.text.includes('from "products"')) return { rows: [[...row(products, { ...details, zId, specification, youtubeUrl }), "Category", "Type"]] };
     throw new Error("Unexpected specification query");
   });
   mock.method(db, "transaction", async (callback: (tx: typeof db) => Promise<unknown>) => callback(db));
   await withApi(async (base) => {
-    for (const [method, path, pairs] of [
-      ["POST", "/products", [{ key: "Voltage", value: "230 V" }, { key: "Material", value: "Steel" }]],
-      ["PUT", `/products/${id}/details`, [{ key: "Voltage", value: "110 V" }]],
-      ["PUT", `/products/${id}/details`, []],
+    for (const [method, path, pairs, videoUrl] of [
+      ["POST", "/products", [{ key: "Voltage", value: "230 V" }, { key: "Material", value: "Steel" }], "https://www.youtube.com/watch?v=dQw4w9WgXcQ"],
+      ["PUT", `/products/${id}/details`, [{ key: "Voltage", value: "110 V" }], "https://youtu.be/dQw4w9WgXcQ"],
+      ["PUT", `/products/${id}/details`, [], null],
     ] as const) {
       const expectedZohoId = method === "POST" ? "zoho-created" : "zoho-updated";
       const response = await fetch(base + path, {
         method, headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...details, zId: expectedZohoId, specification: pairs }),
+        body: JSON.stringify({ ...details, zId: expectedZohoId, specification: pairs, youtubeUrl: videoUrl }),
       });
       assert.equal(response.status, method === "POST" ? 201 : 200);
       const saved = await response.json();
       assert.equal(saved.zId, expectedZohoId);
       assert.deepEqual(saved.specification, pairs);
+      assert.equal(saved.youtubeUrl, videoUrl);
       const reloaded = await fetch(`${base}/products/${id}`);
       assert.equal(reloaded.status, 200);
       const body = await reloaded.json();
       assert.equal(body.zId, expectedZohoId);
       assert.deepEqual(body.specification, pairs);
+      assert.equal(body.youtubeUrl, videoUrl);
     }
   });
 });

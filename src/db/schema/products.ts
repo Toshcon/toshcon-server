@@ -45,6 +45,7 @@ export const products = pgTable(
     description: text("description"),
     stockQuantity: integer("stock_quantity").default(0).notNull(),
     bannerImage: text("banner_image"),
+    youtubeUrl: text("youtube_url"),
     isActive: boolean("is_active").default(true).notNull(),
     ...timestamps(),
   },

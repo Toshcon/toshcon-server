@@ -60,3 +60,23 @@ test("detail updates accept a valid Zoho ID and preserve older requests that omi
     assert.equal(productDetailsSchema.safeParse({ ...details, zId }).success, false);
   }
 });
+
+test("create and edit accept optional YouTube URLs, normalize empty values, and reject non-YouTube links", () => {
+  for (const [schema, input] of [[productCreateSchema, { ...details, zId: "zoho-item-123" }], [productDetailsSchema, details]] as const) {
+    assert.equal(schema.parse(input).youtubeUrl, undefined);
+    assert.equal(schema.parse({ ...input, youtubeUrl: null }).youtubeUrl, null);
+    assert.equal(schema.parse({ ...input, youtubeUrl: "" }).youtubeUrl, null);
+    assert.equal(schema.parse({ ...input, youtubeUrl: "   " }).youtubeUrl, null);
+    assert.equal(
+      schema.parse({ ...input, youtubeUrl: " https://www.youtube.com/watch?v=dQw4w9WgXcQ " }).youtubeUrl,
+      "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    );
+    assert.equal(
+      schema.parse({ ...input, youtubeUrl: "https://youtu.be/dQw4w9WgXcQ" }).youtubeUrl,
+      "https://youtu.be/dQw4w9WgXcQ",
+    );
+    for (const invalid of ["not-a-url", "https://example.com/watch?v=123", "javascript:alert(1)", "ftp://youtube.com/watch?v=123"]) {
+      assert.equal(schema.safeParse({ ...input, youtubeUrl: invalid }).success, false);
+    }
+  }
+});
