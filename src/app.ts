@@ -16,6 +16,7 @@ import { requireAdmin } from "./middlewares/admin-auth.js";
 import { createMembershipRouter } from "./api/v1/modules/organisations/membership.route.js";
 import { createEnquiryRouter } from "./api/v1/modules/enquiries/enquiry.route.js";
 import { applicationRouter, careerRouter } from "./api/v1/modules/careers/career.route.js";
+import { eventRouter } from "./api/v1/modules/events/event.route.js";
 
 export function createApp({ authenticate = requireCognitoAuth, authorizeAdmin = requireAdmin }: {
   authenticate?: RequestHandler;
@@ -35,6 +36,7 @@ export function createApp({ authenticate = requireCognitoAuth, authorizeAdmin = 
   app.use("/api/v1/product-types", authenticate, authorizeAdmin, productTypeRouter);
   app.use("/api/v1/careers", authenticate, authorizeAdmin, careerRouter);
   app.use("/api/v1/applications", authenticate, authorizeAdmin, applicationRouter);
+  app.use("/api/v1/events", authenticate, authorizeAdmin, eventRouter);
   app.use("/api/v1/auth", authRouter);
   app.use("/api/v1/membership", createMembershipRouter(authenticate));
   app.use("/api/v1/users", createUserRouter(authenticate, authorizeAdmin));

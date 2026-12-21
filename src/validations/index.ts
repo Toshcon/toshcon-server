@@ -17,3 +17,4 @@ export * from "./catalog.schema.js";
 export * from "./enquiry.schema.js";
 export * from "./career.schema.js";
 export * from "./job-application.schema.js";
+export * from "./event.schema.js";

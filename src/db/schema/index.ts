@@ -14,3 +14,4 @@ export * from "./newsletter-subscriptions.js";
 export * from "./blogs.js";
 export * from "./careers.js";
 export * from "./job-applications.js";
+export * from "./events.js";
