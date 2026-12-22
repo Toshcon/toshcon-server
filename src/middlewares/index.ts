@@ -69,5 +69,13 @@ export const errorHandler: ErrorRequestHandler = (error, request, response, next
     response.status(500).json({ message: `Could not complete the ${subject} request. Please try again.` });
     return;
   }
+  if (resource === "events") {
+    if (code === "23505") {
+      response.status(409).json({ message: "An event already uses this slug." });
+      return;
+    }
+    response.status(500).json({ message: "Could not complete the event request. Please try again." });
+    return;
+  }
   response.status(500).json({ message: "Unable to load records. Please try again." });
 };

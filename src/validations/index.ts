@@ -1,3 +1,7 @@
+import { z } from "zod";
+
+export const uuidSchema = z.uuid();
+
 export { envSchema } from "./env.schema.js";
 export type { Env } from "./env.schema.js";
 export { organisationRejectionSchema, organisationInvitationSchema, mailMessageSchema } from "./organisation-workflow.schema.js";
@@ -17,3 +21,4 @@ export * from "./catalog.schema.js";
 export * from "./enquiry.schema.js";
 export * from "./career.schema.js";
 export * from "./job-application.schema.js";
+export * from "./event.schema.js";
