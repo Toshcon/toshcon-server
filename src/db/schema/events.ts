@@ -1,5 +1,6 @@
 import {
   index,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -17,6 +18,11 @@ export const events = pgTable(
     eventDate: timestamp("event_date", { withTimezone: true }).notNull(),
     bannerImage: text("banner_image"),
     content: text("content").notNull(),
+    metaTitle: text("meta_title"),
+    metaDescription: text("meta_description"),
+    keywords: text("keywords"),
+    metaTags: text("meta_tags"),
+    metaSchema: jsonb("meta_schema"),
     ...timestamps(),
   },
   (table) => [

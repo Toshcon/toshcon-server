@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { eventIdSchema, eventInputSchema } from "../src/validations/index.js";
+import { eventInputSchema, uuidSchema } from "../src/validations/index.js";
 
 const validInput = {
   title: "Toshcon Industrial Expo 2026",
@@ -28,11 +28,24 @@ test("event validation accepts valid payloads, sanitizes rich content, and handl
   });
   assert.equal(sanitized.content.includes("<script"), false);
   assert.equal(sanitized.content.includes("javascript:"), false);
+
+  const withSeo = eventInputSchema.parse({
+    ...validInput,
+    metaTitle: "Expo 2026",
+    metaDescription: "",
+    keywords: null,
+    metaTags: "expo",
+    metaSchema: '{"@type":"Event"}',
+  });
+  assert.equal(withSeo.metaTitle, "Expo 2026");
+  assert.equal(withSeo.metaDescription, null);
+  assert.equal(withSeo.keywords, null);
+  assert.deepEqual(withSeo.metaSchema, { "@type": "Event" });
 });
 
 test("event validation rejects invalid slugs, dates, banners, empty content, and bad IDs", () => {
-  assert.equal(eventIdSchema.safeParse("not-a-uuid").success, false);
-  assert.ok(eventIdSchema.safeParse(randomUUID()).success);
+  assert.equal(uuidSchema.safeParse("not-a-uuid").success, false);
+  assert.ok(uuidSchema.safeParse(randomUUID()).success);
 
   for (const invalid of [
     { ...validInput, title: "   " },

@@ -42,6 +42,9 @@ test("events API supports list, create, update, delete, and duplicate slug confl
   };
 
   mock.method(pool, "query", async (query: { text: string }) => {
+    if (query.text.startsWith('update "events"') && query.text.includes('returning "updated_at"')) {
+      return { rows: [[timestamp]] };
+    }
     if (query.text.startsWith('insert into "events"') || query.text.startsWith('update "events"')) {
       return { rows: [row(events, stored)] };
     }
@@ -83,6 +86,33 @@ test("events API supports list, create, update, delete, and duplicate slug confl
     });
     assert.equal(updateRes.status, 200);
     assert.equal((await updateRes.json()).title, "Automation Summit");
+
+    const seoRes = await fetch(`${base}/events/${id}/seo`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        metaTitle: "Automation Summit | Toshcon",
+        metaDescription: "Join us",
+        keywords: "automation, expo",
+        metaTags: null,
+        metaSchema: '{"@type":"Event"}',
+      }),
+    });
+    assert.equal(seoRes.status, 200);
+    assert.equal((await seoRes.json()).updatedAt, timestamp);
+
+    const badSeoRes = await fetch(`${base}/events/${id}/seo`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        metaTitle: null,
+        metaDescription: null,
+        keywords: null,
+        metaTags: null,
+        metaSchema: "not-json",
+      }),
+    });
+    assert.equal(badSeoRes.status, 400);
 
     const deleteRes = await fetch(`${base}/events/${id}`, { method: "DELETE" });
     assert.equal(deleteRes.status, 200);

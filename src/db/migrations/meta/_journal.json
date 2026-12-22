@@ -92,6 +92,13 @@
       "when": 1797831141986,
       "tag": "0012_burly_crystal",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797914057804,
+      "tag": "0013_loose_aaron_stack",
+      "breakpoints": true
     }
   ]
 }

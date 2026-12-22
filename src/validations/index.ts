@@ -1,3 +1,7 @@
+import { z } from "zod";
+
+export const uuidSchema = z.uuid();
+
 export { envSchema } from "./env.schema.js";
 export type { Env } from "./env.schema.js";
 export { organisationRejectionSchema, organisationInvitationSchema, mailMessageSchema } from "./organisation-workflow.schema.js";

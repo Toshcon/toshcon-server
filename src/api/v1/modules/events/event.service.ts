@@ -3,7 +3,7 @@ import { db } from "../../../../db/index.js";
 import { events } from "../../../../db/schema/index.js";
 import { HttpError } from "../../../../utils/http-error.js";
 import { sanitizeRichText } from "../../../../utils/rich-text.js";
-import type { EventInput } from "../../../../validations/index.js";
+import type { EventInput, ProductSeoInput } from "../../../../validations/index.js";
 
 function sanitizeEvent<T extends { content: string }>(event: T): T {
   return { ...event, content: sanitizeRichText(event.content) ?? "" };
@@ -23,6 +23,16 @@ export async function saveEvent(input: EventInput, id?: string) {
     : await db.insert(events).values(input).returning();
   if (!event) throw new HttpError(404, "Event not found.");
   return sanitizeEvent(event);
+}
+
+export async function saveEventSeo(id: string, input: ProductSeoInput) {
+  const [updated] = await db
+    .update(events)
+    .set(input)
+    .where(eq(events.id, id))
+    .returning({ updatedAt: events.updatedAt });
+  if (!updated) throw new HttpError(404, "Event not found.");
+  return updated;
 }
 
 export async function deleteEvent(id: string) {

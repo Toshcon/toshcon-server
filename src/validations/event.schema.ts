@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { sanitizeRichText } from "../utils/rich-text.js";
+import { productSeoSchema } from "./product.schema.js";
 import { storageKeySchema } from "./upload.schema.js";
-
-export const eventIdSchema = z.uuid();
 
 const imageKey = storageKeySchema.refine(
   (key) => key.startsWith("products/images/"),
@@ -37,6 +36,7 @@ export const eventInputSchema = z.strictObject({
     .max(50000, "Event content must be 50,000 characters or fewer.")
     .transform((value) => sanitizeRichText(value) ?? "")
     .refine(hasRichTextContent, "Event content is required."),
+  ...productSeoSchema.partial().shape,
 });
 
 export type EventInput = z.infer<typeof eventInputSchema>;
