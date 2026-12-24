@@ -99,6 +99,13 @@
       "when": 1797914057804,
       "tag": "0013_loose_aaron_stack",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798103181460,
+      "tag": "0014_seo_metadata",
+      "breakpoints": true
     }
   ]
 }

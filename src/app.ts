@@ -17,6 +17,7 @@ import { createMembershipRouter } from "./api/v1/modules/organisations/membershi
 import { createEnquiryRouter } from "./api/v1/modules/enquiries/enquiry.route.js";
 import { applicationRouter, careerRouter } from "./api/v1/modules/careers/career.route.js";
 import { eventRouter } from "./api/v1/modules/events/event.route.js";
+import { pageSeoRouter } from "./api/v1/modules/page-seo/page-seo.route.js";
 
 export function createApp({ authenticate = requireCognitoAuth, authorizeAdmin = requireAdmin }: {
   authenticate?: RequestHandler;
@@ -27,6 +28,7 @@ export function createApp({ authenticate = requireCognitoAuth, authorizeAdmin = 
   app.use(cors({ origin: [env.ADMIN_ORIGIN, env.CLIENT_ORIGIN] }));
   app.use(express.json());
   app.use("/health", healthRouter);
+  app.use("/api/v1/page-seo", pageSeoRouter);
   app.use("/api/v1/admin/health", authenticate, authorizeAdmin, healthRouter);
   app.use("/api/v1/uploads", createUploadRouter(authenticate, authorizeAdmin));
   app.use("/api/v1/products", authenticate, authorizeAdmin, productRouter);
